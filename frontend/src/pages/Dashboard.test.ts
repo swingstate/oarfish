@@ -74,11 +74,9 @@ describe('Dashboard', () => {
     expect(text('cpu-usage')).toBe('12 %');
     expect(text('cpu-frequency')).toBe('600 MHz von 1.000 MHz');
     expect(text('memory-used')).toBe('149,7 MiB von 405,7 MiB');
-    expect(text('swap')).toBe('0 B von 512,0 MiB');
     expect(text('temperature-thermal_zone0')).toBe('43,3 °C');
     expect(text('storage-/')).toContain('32 %');
     expect(text('storage-/')).toContain('1,1 GiB von 3,8 GiB belegt');
-    expect(text('storage-/boot/firmware')).toContain('10 %');
     expect(text('network-wlan0')).toContain(msg('netKind.wifi'));
     expect(text('net-address')).toBe('192.0.2.15');
 
@@ -97,16 +95,14 @@ describe('Dashboard', () => {
     expect(location.reload).toBeUndefined; // no navigation took place
   });
 
-  it('keeps the technical details collapsed (progressive disclosure, ORB-GEN-003)', async () => {
+  // No tile folds open (D-C193): each one links to the page that has the details.
+  it('folds nothing open and links every tile to its page', async () => {
     await renderLive();
-    const details = Array.from(document.querySelectorAll('details'));
-    expect(details.length).toBeGreaterThanOrEqual(3);
-    for (const d of details) expect(d.open).toBe(false);
-    // The governor, interface type and file system type are in there, not in the open page.
-    expect(document.querySelector('details')!.textContent).toContain('ondemand');
-    expect(screen.getByText(t.cpuGovernor, { selector: 'dt' }).closest('details')).not.toBeNull();
-    expect(screen.getAllByText(t.storageFsType, { selector: 'dt' })[0]!.closest('details')).not.toBeNull();
-    expect(screen.getAllByText('ext4')[0]!.closest('details')).not.toBeNull();
+    const tiles = document.querySelector('.tiles') as HTMLElement;
+    expect(tiles.querySelectorAll('details')).toHaveLength(0);
+    expect(['cpu', 'memory', 'storage', 'net'].map((id) => screen.getByTestId(`${id}-page-link`).getAttribute('href'))).toEqual(['#/hardware', '#/hardware', '#/storage', '#/network']);
+    // The lines of the last minutes stand on the tiles of processor and memory.
+    expect(tiles.querySelectorAll('svg[role="img"]')).toHaveLength(2);
   });
 
   // ORB-NFR-014: the page copes with an unstable connection.
@@ -332,9 +328,8 @@ describe('Dashboard alerts', () => {
     await renderLive();
     for (const el of document.querySelectorAll('[tabindex]')) expect(Number(el.getAttribute('tabindex'))).toBeLessThanOrEqual(0);
     expect(document.querySelectorAll('[onclick], [role="button"]')).toHaveLength(0);
-    // Summaries are focusable and toggle with the keyboard by the browser; the link to the Device page is a real link.
-    expect(document.querySelectorAll('summary').length).toBeGreaterThan(0);
-    expect(screen.getByRole('link', { name: t.sumDeviceLink }).getAttribute('href')).toBe('#/hardware');
+    // The links to the other pages are real links.
+    for (const a of screen.getAllByRole('link', { name: t.sumDeviceLink })) expect(a.getAttribute('href')).toBe('#/hardware');
     // Every progress bar has a name; every sparkline is a described image.
     for (const p of document.querySelectorAll('progress')) expect(p.getAttribute('aria-label')).toBeTruthy();
     // Every svg is either a decorative icon (hidden from assistive technology) or a described image.
@@ -361,7 +356,6 @@ describe('Dashboard on devices with less information', () => {
     expect(screen.getByText(t['alert.support_generic.impact'])).toBeTruthy();
     expect(screen.getByTestId('cpu-usage')).toBeTruthy();
     expect(text('cpu-frequency')).toBe(t.unavailableValue);
-    expect(text('swap')).toBe(t.memSwapNone);
     expect(screen.queryByText(t['tier.verified'])).toBeNull();
   });
 
@@ -380,7 +374,7 @@ describe('Dashboard on devices with less information', () => {
     await waitFor(() => expect(text('no-sensors')).toBe(t.tempNone));
   });
 
-  it('labels every temperature source and shows an unreadable one as unavailable', async () => {
+  it('shows the processor sensor, and one that cannot be read as unavailable', async () => {
     const es = await renderLive();
     es.send('metrics', snap(2, (s) => {
       s.temperatures = [
@@ -388,24 +382,18 @@ describe('Dashboard on devices with less information', () => {
         { id: 'hwmon1_temp1', name: 'cpu', source: 'hwmon', cpu: true, celsius: null },
       ];
     }));
-    await waitFor(() => expect(text('temperature-hwmon0_temp1')).toBe('38,9 °C'));
-    expect(text('temperature-hwmon1_temp1')).toBe(t.unavailableValue);
-    expect(screen.getByText('Composite', { selector: 'span' })).toBeTruthy();
+    await waitFor(() => expect(text('temperature-hwmon1_temp1')).toBe(t.unavailableValue));
     expect(screen.getByTitle(t.tempSoc)).toBeTruthy(); // the processor sensor stands in the CPU tile
+    expect(screen.queryByTestId('temperature-hwmon0_temp1')).toBeNull(); // the others are on the page Hardware
   });
 
   it('colours storage usage by threshold', async () => {
     const es = await renderLive();
-    es.send('metrics', snap(2, (s) => {
-      s.storage = [
-        { mount_point: '/', fs_type: 'ext4', total_bytes: 100, used_bytes: 50, available_bytes: 50, used_percent: 50 },
-        { mount_point: '/a', fs_type: 'ext4', total_bytes: 100, used_bytes: 90, available_bytes: 10, used_percent: 90 },
-        { mount_point: '/b', fs_type: 'ext4', total_bytes: 100, used_bytes: 97, available_bytes: 3, used_percent: 97 },
-      ];
-    }));
-    await waitFor(() => expect(screen.getByTestId('storage-/b')).toBeTruthy());
-    const level = (m: string) => screen.getByTestId(`storage-${m}`).querySelector('progress')!.getAttribute('data-level');
-    expect([level('/'), level('/a'), level('/b')]).toEqual(['ok', 'relevant', 'critical']);
+    const levels = [['ok', 50], ['relevant', 90], ['critical', 97]] as const;
+    for (const [i, [level, percent]] of levels.entries()) {
+      es.send('metrics', snap(2 + i, (s) => (s.storage = [{ mount_point: '/', fs_type: 'ext4', total_bytes: 100, used_bytes: percent, available_bytes: 100 - percent, used_percent: percent }])));
+      await waitFor(() => expect(screen.getByTestId('storage-/').querySelector('progress')!.getAttribute('data-level')).toBe(level));
+    }
   });
 });
 
@@ -442,13 +430,33 @@ describe('Dashboard layout (VR1a)', () => {
     expect(titles()[0]).toBe(`${t.alertsHeading} (2)`);
   });
 
-  it('keeps every file system: the system one in big, the others below', async () => {
+  it('shows the system file system alone, not a sum over the drives', async () => {
     const root = piMetrics.storage[0]!;
     await renderLive({ ...piMetrics, storage: [{ ...root, mount_point: '/data', used_percent: 40 }, { ...root, mount_point: '/', used_percent: 62 }] });
     const card = document.querySelector('section[aria-labelledby="storage-heading"]') as HTMLElement;
     expect(card.querySelector('.metric')!.textContent).toContain('62');
-    expect(within(card).getByTestId('storage-/data')).toBeTruthy();
     expect(within(card).getByTestId('storage-/')).toBeTruthy();
-    expect(card.querySelectorAll('progress')).toHaveLength(2);
+    expect(within(card).queryByTestId('storage-/data')).toBeNull();
+    expect(card.querySelectorAll('progress')).toHaveLength(1);
+  });
+
+  it('names the system drive and shows another one after the choice behind the gear', async () => {
+    const root = piMetrics.storage[0]!;
+    await renderLive({ ...piMetrics, storage: [{ ...root, mount_point: '/', used_percent: 62 }, { ...root, mount_point: '/boot/firmware' }, { ...root, mount_point: '/mnt/daten', used_percent: 40 }] });
+    expect(text('storage-name')).toBe(t.dashDriveSystem);
+    await fireEvent.click(screen.getByTestId('drive-pick'));
+    const dialog = screen.getByTestId('dashboard-drive-dialog');
+    expect(dialog.querySelectorAll('input[type="radio"]')).toHaveLength(2); // the start partition is not offered
+    await fireEvent.click(dialog.querySelector('input[value="/mnt/daten"]')!);
+    await fireEvent.submit(dialog.querySelector('form')!);
+    await waitFor(() => expect(text('storage-name')).toBe('/mnt/daten'));
+    expect(text('storage-/mnt/daten')).toContain('40 %');
+    expect(localStorage.getItem('oarfish.dashboardDrive')).toBe('/mnt/daten');
+    localStorage.removeItem('oarfish.dashboardDrive');
+  });
+
+  it('has no gear with the system drive alone', async () => {
+    await renderLive();
+    expect(screen.queryByTestId('drive-pick')).toBeNull();
   });
 });
