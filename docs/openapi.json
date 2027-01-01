@@ -588,6 +588,34 @@
         "summary": "Check the plan of an own container"
       }
     },
+    "/api/v1/apps/own/settings": {
+      "post": {
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CSRF"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {}
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "The settings of an own container, without the values"
+      }
+    },
     "/api/v1/apps/registries": {
       "get": {
         "responses": {

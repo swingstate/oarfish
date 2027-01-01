@@ -68,7 +68,7 @@ func isContainersOp(op string) bool {
 
 // isOwnStream: the operations that get their input on the socket.
 func isOwnStream(op string) bool {
-	return op == opOwnPlan || op == opOwnFolders || op == opRegistrySet
+	return op == opOwnPlan || op == opOwnSettings || op == opOwnFolders || op == opRegistrySet
 }
 
 func isLifecycleOp(op string) bool {

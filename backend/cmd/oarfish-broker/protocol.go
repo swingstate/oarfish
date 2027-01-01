@@ -143,6 +143,7 @@ var opKeys = map[string][]string{
 	// the worker on the socket of the service and are no member here.
 	opOwnFolders:     {"v", "op", "correlation_id", "grant", "plugin", "engine"},
 	opOwnPlan:        {"v", "op", "correlation_id", "grant", "plugin", "engine"},
+	opOwnSettings:    {"v", "op", "correlation_id", "grant", "plugin", "engine"},
 	opOwnCreate:      {"v", "op", "correlation_id", "grant", "plugin", "engine", "plan"},
 	opRegistryList:   {"v", "op", "correlation_id", "plugin", "engine"},
 	opRegistrySet:    {"v", "op", "correlation_id", "grant", "plugin", "engine"},

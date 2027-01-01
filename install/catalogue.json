@@ -1,5 +1,5 @@
 {
-  "catalogue_version": 41,
+  "catalogue_version": 42,
   "operations": [
     {
       "name": "worker.probe",
@@ -654,6 +654,13 @@
     },
     {
       "name": "containers.own_plan",
+      "version": 1,
+      "class": "containers-own",
+      "risk": "M",
+      "proof": "admin"
+    },
+    {
+      "name": "containers.own_settings",
       "version": 1,
       "class": "containers-own",
       "risk": "M",

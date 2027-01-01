@@ -284,6 +284,9 @@ func apiRoutes(cfg config, a *authAPI) map[string]route {
 		"/api/v1/apps/own/plan": {target: audit.TargetPlugins, endpoints: map[string]endpoint{
 			http.MethodPost: {access: needsSession, activity: true, handle: pl.ownPlan},
 		}},
+		"/api/v1/apps/own/settings": {target: audit.TargetPlugins, endpoints: map[string]endpoint{
+			http.MethodPost: {access: needsSession, activity: true, handle: pl.ownSettings},
+		}},
 		"/api/v1/apps/own/create": {target: audit.TargetPlugins, endpoints: map[string]endpoint{
 			http.MethodPost: {access: needsSession, activity: true, handle: pl.ownCreate},
 		}},

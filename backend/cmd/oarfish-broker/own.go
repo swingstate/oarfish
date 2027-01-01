@@ -20,6 +20,7 @@ import (
 const (
 	opOwnFolders     = "containers.own_folders"
 	opOwnPlan        = "containers.own_plan"
+	opOwnSettings    = "containers.own_settings"
 	opOwnCreate      = "containers.own_create"
 	opRegistryList   = "containers.registry_list"
 	opRegistrySet    = "containers.registry_set"
@@ -54,7 +55,7 @@ var ownRefusals = []code{codeImageRateLimited, codeImageAuth, codeImageLogin, co
 	codeRegistryAway, codeRegistryTLS, codePlanUnknown, codeFolderUnreadable, codeFolderReadOnly}
 
 var ownCapability = map[string]string{
-	opOwnFolders: capContainerCreate, opOwnPlan: capContainerCreate, opOwnCreate: capContainerCreate,
+	opOwnFolders: capContainerCreate, opOwnPlan: capContainerCreate, opOwnSettings: capContainerCreate, opOwnCreate: capContainerCreate,
 	opRegistrySet: capRegistries, opRegistryRemove: capRegistries,
 }
 
@@ -68,7 +69,7 @@ func isOwnOp(op string) bool { return ownCapability[op] != "" || op == opRegistr
 
 // isOwnStream: the operations whose input and answer are on the socket.
 func isOwnStream(op string) bool {
-	return op == opOwnFolders || op == opOwnPlan || op == opRegistrySet
+	return op == opOwnFolders || op == opOwnPlan || op == opOwnSettings || op == opRegistrySet
 }
 
 // isDeployOp: the operations that download and start, followed by op.status.

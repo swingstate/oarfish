@@ -23,10 +23,14 @@ export interface OwnSpec {
   name: string;
   ports: OwnPort[];
   folders: OwnFolder[];
-  env: { name: string; value: string }[];
+  /** keep: a value that is there and was never shown; it stays. */
+  env: { name: string; value: string; keep?: boolean }[];
   args: string[];
   memory_mb: number;
   boot: boolean;
+  log_mb?: number;
+  /** The description replaces the one of a container that is there. */
+  change?: boolean;
 }
 export interface OwnPlan {
   id: string;
@@ -73,10 +77,32 @@ const long = 180000;
 /** Checks the description and the image; nothing is downloaded. */
 export async function planOwn(spec: OwnSpec, place: string, fetchFn: typeof fetch = fetch): Promise<Fetched<OwnPlan>> {
   const folders = spec.folders.map((f) => (!f.existing ? { inside: f.inside } : { inside: f.inside, drive: f.drive, path: f.path, write: f.write }));
-  const r = await postJSON('/api/v1/apps/own/plan', { ...spec, folders, place, log_mb: 0, min_free_gb: 0 }, fetchFn, long);
+  const r = await postJSON('/api/v1/apps/own/plan', { ...spec, folders, place, log_mb: spec.change ? spec.log_mb : 0, min_free_gb: 0 }, fetchFn, long);
   if (!r.ok) return r;
   const p = isObj(r.body) ? r.body.plan : null;
   return isObj(p) && ['id', 'registry', 'image', 'arch'].every((k) => typeof p[k] === 'string') ? { ok: true, value: p as unknown as OwnPlan } : shape;
+}
+
+/** The description of a container to change; the values of variables are not sent. */
+export async function fetchOwnSettings(name: string, fetchFn: typeof fetch = fetch): Promise<Fetched<{ spec: OwnSpec; place: string }>> {
+  const r = await postJSON('/api/v1/apps/own/settings', { name }, fetchFn, long);
+  if (!r.ok) return r;
+  const s = isObj(r.body) ? r.body.spec : null;
+  if (!isObj(s) || typeof s.image !== 'string' || typeof s.name !== 'string' || typeof s.memory_mb !== 'number' || typeof s.log_mb !== 'number') return shape;
+  const list = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.filter(isObj) : []);
+  const spec: OwnSpec = {
+    image: s.image,
+    name: s.name,
+    ports: list(s.ports).map((p) => ({ host: Number(p.host), inside: Number(p.inside), proto: p.proto === 'udp' ? 'udp' : 'tcp' })),
+    folders: list(s.folders).map((f) => ({ inside: String(f.inside), existing: !!f.drive, drive: String(f.drive ?? ''), path: String(f.path ?? ''), write: f.write === true })),
+    env: list(s.env).map((v) => ({ name: String(v.name), value: '', keep: true })),
+    args: Array.isArray(s.args) ? s.args.map(String) : [],
+    memory_mb: s.memory_mb,
+    boot: s.boot === true,
+    log_mb: s.log_mb,
+    change: true,
+  };
+  return { ok: true, value: { spec, place: typeof s.place === 'string' ? s.place : '' } };
 }
 
 /** Creates exactly what the plan says; answers the operation to follow. */

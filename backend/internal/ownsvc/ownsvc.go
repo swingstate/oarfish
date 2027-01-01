@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/swingstate/oarfish/backend/internal/brokerclient"
+	"github.com/swingstate/oarfish/backend/internal/owncontainer"
 	"github.com/swingstate/oarfish/backend/internal/workersock"
 )
 
@@ -68,10 +69,12 @@ type Plan struct {
 
 // Answer is the line of the worker.
 type Answer struct {
-	Code  brokerclient.Code `json:"code"`
-	Plan  *Plan             `json:"plan,omitempty"`
-	Names []string          `json:"names,omitempty"`
-	More  bool              `json:"more,omitempty"`
+	Code brokerclient.Code `json:"code"`
+	Plan *Plan             `json:"plan,omitempty"`
+	// Spec is a container without the values of its variables.
+	Spec  *owncontainer.Spec `json:"spec,omitempty"`
+	Names []string           `json:"names,omitempty"`
+	More  bool               `json:"more,omitempty"`
 }
 
 var rePlanID = regexp.MustCompile(`^[0-9a-f]{64}$`)
@@ -93,6 +96,8 @@ func (s *Service) Ask(ctx context.Context, op string, input []byte, grant, cid s
 	line, err := bufio.NewReader(io.LimitReader(conn, maxAnswer)).ReadBytes('\n')
 	var a Answer
 	if err != nil || json.Unmarshal(line, &a) != nil || a.Code != brokerclient.CodeSuccess && !slices.Contains(brokerclient.OwnCodes, a.Code) ||
+		a.Spec != nil && (op != brokerclient.OwnSettings || slices.ContainsFunc(a.Spec.Env, func(v owncontainer.Var) bool { return v.Value != "" })) ||
+		(a.Spec != nil) != (op == brokerclient.OwnSettings && a.Code == brokerclient.CodeSuccess) ||
 		a.Plan != nil && !rePlanID.MatchString(a.Plan.ID) || (a.Plan != nil) != (op == brokerclient.OwnPlan && a.Code == brokerclient.CodeSuccess) {
 		return Answer{Code: brokerclient.CodeInternal}
 	}
