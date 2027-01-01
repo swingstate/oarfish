@@ -48,6 +48,9 @@ const (
 	FeaturePaperless = "paperless-parts"
 	FeatureLibreChat = "librechat-parts"
 	FeatureImmich    = "immich-parts"
+	// FeatureAFFiNE are the further containers of AFFiNE, its start with the
+	// database migration and its first account (ADR 0019 A29).
+	FeatureAFFiNE = "affine-parts"
 	// FeaturePort53 is an app that answers DNS on port 53, FeatureAdGuard the
 	// command of AdGuard Home and FeaturePihole the settings of Pi-hole and its
 	// first password (ADR 0019 A18). Its variable names have small letters,
@@ -58,7 +61,7 @@ const (
 )
 
 var features = map[string]bool{FeatureSafebucket: true, FeaturePort53: true, FeatureAdGuard: true, FeaturePihole: true, FeaturePhotoPrism: true, FeatureHTTPS: true,
-	FeaturePaperless: true, FeatureLibreChat: true, FeatureImmich: true}
+	FeaturePaperless: true, FeatureLibreChat: true, FeatureImmich: true, FeatureAFFiNE: true}
 
 // List is a parsed app list.
 type List struct {
