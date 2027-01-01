@@ -2960,6 +2960,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `appsMemory` | Arbeitsspeicher | Memory |
 | `appsMemoryMost` | höchstens {n} MiB | {n} MiB at most |
 | `appsImageHeading` | Image | Image |
+| `appsSafebucketLarge` | Dateien über 64 MiB mit Chrome oder Firefox hochladen. In Safari bleibt der Upload hängen. | Upload files over 64 MiB with Chrome or Firefox. In Safari the upload hangs. |
 | `appsReading` | Apps werden gelesen … | Reading the apps … |
 | `appsVersion` | Version | Version |
 | `appsVersionNone` | nicht angegeben | not stated |

@@ -2267,6 +2267,7 @@ export const deUi = {
   appsMemory: 'Arbeitsspeicher',
   appsMemoryMost: 'höchstens {n} MiB',
   appsImageHeading: 'Image',
+  appsSafebucketLarge: 'Dateien über 64 MiB mit Chrome oder Firefox hochladen. In Safari bleibt der Upload hängen.',
   appsReading: 'Apps werden gelesen …',
   appsVersion: 'Version',
   appsVersionNone: 'nicht angegeben',
