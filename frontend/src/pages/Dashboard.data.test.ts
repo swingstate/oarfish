@@ -47,9 +47,9 @@ describe('Dashboard is data-driven (D-C43)', () => {
     });
     await open(m);
     expect(document.querySelectorAll('[data-testid^="network-"]')).toHaveLength(1); // the tile shows the active interface only
-    expect(document.querySelectorAll('[data-testid^="storage-"]')).toHaveLength(8);
-    expect(document.querySelectorAll('[data-testid^="temperature-"]')).toHaveLength(16);
-    expect(document.querySelectorAll('section.card progress')).toHaveLength(10); // cpu, memory and one per mount
+    expect(document.querySelectorAll('[data-testid^="storage-/"]')).toHaveLength(1); // the system one only
+    expect(document.querySelectorAll('[data-testid^="temperature-"]')).toHaveLength(1); // the processor's
+    expect(document.querySelectorAll('section.card progress')).toHaveLength(3); // cpu, memory, system file system
     for (const p of document.querySelectorAll('progress')) expect(p.getAttribute('aria-label')).toBeTruthy();
   });
 
@@ -59,7 +59,7 @@ describe('Dashboard is data-driven (D-C43)', () => {
     const m = metricsWith((x) => {
       x.network = [nic(0)];
       x.storage = [{ mount_point: longMount, fs_type: 'ext4', total_bytes: 10, used_bytes: 5, available_bytes: 5, used_percent: 50 }];
-      x.temperatures = [{ id: 'long1', name: longSensor, source: 'hwmon', cpu: false, celsius: 41 }];
+      x.temperatures = [{ id: 'long1', name: longSensor, source: 'hwmon', cpu: true, celsius: 41 }];
     });
     await open(m);
     const mount = screen.getAllByTitle(longMount)[0]!;
@@ -67,8 +67,8 @@ describe('Dashboard is data-driven (D-C43)', () => {
     expect(mount.classList.contains('truncate')).toBe(true);
     // The interface name wraps inside its row; its full text is also the title.
     expect(screen.getByTitle(nic(0).name).textContent).toContain(nic(0).name);
-    // The sensor's name is a label in the technical details of the CPU tile; its value stands in the tile.
-    expect(screen.getByText(longSensor, { selector: 'dt' }).closest('details')).not.toBeNull();
+    // The sensor's name is the title of the temperature row of the CPU tile.
+    expect(document.querySelector('section[aria-labelledby="cpu-heading"] [data-testid="temperature-long1"]')).not.toBeNull();
   });
 
   const up = (i: number): NetworkInterface => ({ ...nic(i), link_up: true, state: 'up' });

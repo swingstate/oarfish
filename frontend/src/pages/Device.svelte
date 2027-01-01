@@ -261,6 +261,9 @@
               {t.cpuLast} <b class="num">{s.cpu.load ? [s.cpu.load.one, s.cpu.load.five, s.cpu.load.fifteen].map(f.formatLoad).join(' · ') : t.unavailableValue}</b>
               {t.cpuPeriods}
             </p>
+            {#if s.cpu.governor}
+              <p class="caption" data-testid="cpu-governor">{t.cpuGovernor} <b>{s.cpu.governor}</b></p>
+            {/if}
             {#if s.cpu.core_usage && s.cpu.core_usage.length > 0}
               <ul class="cores" data-testid="cores">
                 {#each s.cpu.core_usage as usage, i (i)}

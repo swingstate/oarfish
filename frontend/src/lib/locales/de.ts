@@ -112,10 +112,7 @@ export const deUi = {
   cpuLoad: 'Last (1 Min.)',
   cpuFreq: 'Takt',
   cpuFreqOfMax: '{current} von {max}',
-  cpuGovernor: 'Governor',
-  cpuCores: 'Kerne',
-  cpuLoadLong: 'Last (5 / 15 Min.)',
-  cpuNoFreq: 'Der Kernel meldet keinen Takt.',
+  cpuGovernor: 'Taktregelung',
 
   // ---- Memory ----
   memHeading: 'Arbeitsspeicher',
@@ -131,7 +128,6 @@ export const deUi = {
   tempHeading: 'Temperatur',
   tempNone: 'Keine Temperatursensoren gefunden.',
   tempSoc: 'SoC / CPU',
-  tempSource: 'Quelle',
   tempSensorId: 'Sensor',
   'tempSource.thermal_zone': 'Thermal Zone',
   'tempSource.hwmon': 'Hardware-Monitor',
@@ -140,8 +136,6 @@ export const deUi = {
   storageHeading: 'Speicherplatz',
   storageNone: 'Kein Speicherplatz gefunden.',
   storageUsedOf: '{used} von {total} belegt',
-  storageFree: 'Frei',
-  storageFsType: 'Dateisystem',
 
   // ---- Files page (ADR 0017, F2) ----
   navFiles: 'Dateien',
@@ -733,6 +727,11 @@ export const deUi = {
 
   // ---- Network page (task N1) ----
   netPageLink: 'Details auf der Seite Netzwerk',
+  stoPageLink: 'Details auf der Seite Speicher',
+  dashDriveSystem: 'Systemlaufwerk',
+  dashDrivePick: 'Laufwerk für diese Karte wählen',
+  dashDriveTitle: 'Angezeigtes Laufwerk',
+  dashDriveSave: 'Speichern',
   navNetwork: 'Netzwerk',
   networkTitle: 'Netzwerk',
   netPageInterfaces: 'Schnittstellen',
@@ -783,7 +782,6 @@ export const deUi = {
   // ---- Sparklines (text alternatives) ----
   sparkCpu: 'CPU-Auslastung der letzten Minuten, zuletzt {value}',
   sparkMemory: 'Belegter Arbeitsspeicher der letzten Minuten, zuletzt {value}',
-  sparkTemperature: 'Temperatur der letzten Minuten, zuletzt {value}',
   sparkNoData: 'Noch kein Verlauf',
 
   // ---- Device page ----
@@ -2288,6 +2286,7 @@ export const deUi = {
   appsMemory: 'Arbeitsspeicher',
   appsMemoryMost: 'höchstens {n} MiB',
   appsImageHeading: 'Image',
+  appsSafebucketLarge: 'Dateien über 64 MiB mit Chrome oder Firefox hochladen. In Safari bleibt der Upload hängen.',
   appsReading: 'Apps werden gelesen …',
   appsVersion: 'Version',
   appsVersionNone: 'nicht angegeben',

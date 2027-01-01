@@ -522,32 +522,37 @@
       {:else}
         <ul>
           {#each shown as { engine, row } (engine + row.id)}
-            <li data-testid="cnt-row">
+            <li class="entry" data-testid="cnt-row">
               <button type="button" class="app" title={t.appsDetails} onclick={() => (detailed = { engine, row })} data-testid="apps-details">
                 <AppMark template={row.template} name={called(row)} />
                 <span class="name">{called(row)}</span>
               </button>
-              <!-- Only with two engines is it of interest which one runs an app. -->
-              {#if engines.length > 1}<span class="engine" data-engine={engine}>{engineName(engine)}</span>{/if}
-              {#if row.own}<Badge tone="warning">{t.ownMark}</Badge>{/if}
-              <!-- A running app needs no mark: what does not run has one. -->
-              {#if row.state !== 'running'}<Badge tone="warning">{stateText(row.state)}</Badge>{/if}
-              {#if row.port && row.state === 'running'}
-                <a class="open-button" href={appAddress(row.port, row.template)} target="_blank" rel="noopener noreferrer" data-testid="apps-open">{t.appsOpen}</a>
-              {/if}
-              {#if list?.control}
-                <span class="buttons">
-                  {#each stepsFor(row.state) as step (step)}
-                    <button type="button" disabled={busy} onclick={() => (asked = { engine, row, step })} data-testid="cnt-{step}">{t[stepKeys[step]]}</button>
-                  {/each}
-                  {#if (row.template && list?.deploy) || (row.own && list?.create)}
-                    {#if row.update || row.own}
-                      <button type="button" disabled={busy || phase !== null} onclick={() => (updating = row)} data-testid="apps-update">{t.appsUpdate}</button>
+              <span class="marks">
+                <!-- Only with two engines is it of interest which one runs an app. -->
+                {#if engines.length > 1}<span class="engine" data-engine={engine}>{engineName(engine)}</span>{/if}
+                {#if row.own}<Badge tone="warning">{t.ownMark}</Badge>{/if}
+                <!-- A running app needs no mark: what does not run has one. -->
+                {#if row.state !== 'running'}<Badge tone="warning">{stateText(row.state)}</Badge>{/if}
+              </span>
+              <!-- Wide windows see the two parts as they are; a phone keeps them together. -->
+              <span class="tail">
+                {#if row.port && row.state === 'running'}
+                  <a class="open-button" href={appAddress(row.port, row.template)} target="_blank" rel="noopener noreferrer" data-testid="apps-open"><Icon name="open" /><span class="word">{t.appsOpen}</span></a>
+                {/if}
+                {#if list?.control}
+                  <span class="buttons">
+                    {#each stepsFor(row.state) as step (step)}
+                      <button type="button" class="act" title={t[stepKeys[step]]} disabled={busy} onclick={() => (asked = { engine, row, step })} data-testid="cnt-{step}"><Icon name={step} /><span class="label">{t[stepKeys[step]]}</span></button>
+                    {/each}
+                    {#if (row.template && list?.deploy) || (row.own && list?.create)}
+                      {#if row.update || row.own}
+                        <button type="button" class="act" title={t.appsUpdate} disabled={busy || phase !== null} onclick={() => (updating = row)} data-testid="apps-update"><Icon name="download" /><span class="label">{t.appsUpdate}</span></button>
+                      {/if}
+                      <button type="button" class="act" title={t.appsRemove} disabled={busy} onclick={() => ((removeData = false), (removing = row))} data-testid="apps-remove"><Icon name="trash" /><span class="label">{t.appsRemove}</span></button>
                     {/if}
-                    <button type="button" disabled={busy} onclick={() => ((removeData = false), (removing = row))} data-testid="apps-remove">{t.appsRemove}</button>
-                  {/if}
-                </span>
-              {/if}
+                  </span>
+                {/if}
+              </span>
             </li>
           {/each}
         </ul>
@@ -815,6 +820,17 @@
     border-top: 1px solid var(--color-border);
   }
 
+  .marks,
+  .tail {
+    display: contents;
+  }
+
+  /* Wide windows keep the words. */
+  .open-button :global(.icon),
+  .act :global(.icon) {
+    display: none;
+  }
+
   .engine {
     padding: 0 var(--space-2);
     font-size: var(--text-xs);
@@ -883,6 +899,112 @@
 
     .tools input {
       width: 100%;
+    }
+
+    /* One line per app: mark and name, the actions as icons, then "Öffnen".
+       A name too long for that line is cut with "…"; the details show it whole. */
+    li.entry {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 0 var(--space-2);
+    }
+
+    .app {
+      grid-column: 1;
+      gap: var(--space-2);
+      overflow: hidden;
+    }
+
+    .name {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    /* What is marked stands below the name, so that the name keeps the width. */
+    .marks {
+      display: flex;
+      grid-column: 1;
+      flex-wrap: wrap;
+      gap: var(--space-1);
+    }
+
+    .marks:not(:has(*)) {
+      display: none;
+    }
+
+    .tail {
+      display: flex;
+      grid-column: 2;
+      grid-row: 1 / span 2;
+      align-items: center;
+      gap: var(--space-2);
+    }
+
+    .entry .buttons {
+      flex-wrap: nowrap;
+      gap: 0.125rem;
+    }
+
+    .open-button {
+      order: 1;
+      flex: none;
+    }
+
+    .act {
+      justify-content: center;
+      width: var(--target-touch);
+      padding: 0;
+    }
+
+    .act :global(.icon) {
+      display: block;
+      margin: auto;
+    }
+
+    .label {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+  }
+
+  /* Narrow phones: "Öffnen" is an icon too, so that a name keeps its room. */
+  @media (max-width: 25.999rem) {
+    li.entry {
+      column-gap: var(--space-1);
+    }
+
+    .app {
+      gap: var(--space-1);
+    }
+
+    .tail {
+      gap: var(--space-1);
+    }
+
+    .open-button {
+      justify-content: center;
+      width: var(--target-touch);
+      padding: 0;
+    }
+
+    .open-button :global(.icon) {
+      display: block;
+      margin: auto;
+    }
+
+    .word {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
     }
   }
 </style>
