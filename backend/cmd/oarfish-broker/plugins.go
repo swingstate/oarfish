@@ -72,6 +72,10 @@ const (
 	sandboxEgress = "egress"
 )
 
+// pluginMonitor is the plugin that switches the scheduler of the core and its
+// page on (ADR 0031).
+const pluginMonitor = "monitor"
+
 // pluginDef is one entry of the compiled-in plugin table: the id, the ceiling
 // (every capability the broker will ever accept for it), the sandbox profile
 // and the platforms. testdata/plugin-table.json is its readable form; a test
@@ -138,6 +142,19 @@ var pluginTable = []pluginDef{
 		// Files and of the network shares.
 		ID:         pluginFiles,
 		Ceiling:    []string{capFilesRead, capFilesWrite, capFilesShares},
+		Sandbox:    sandboxNone,
+		Arch:       []string{"arm64"},
+		OSAdapters: []string{"raspberry_pi_os", "ubuntu", "debian_family"},
+		Boards:     []string{"*"},
+	},
+	{
+		// The plugin Überwachung (ADR 0031): the switch for the one scheduler
+		// of the core and for its page under Erweiterungen. In stage M1 it
+		// gates no root operation; the operations that exist for it
+		// (os.check, containers.auto_set, containers.auto_update) come with
+		// their stages and are refused while this plugin is off.
+		ID:         pluginMonitor,
+		Ceiling:    []string{"system.read"},
 		Sandbox:    sandboxNone,
 		Arch:       []string{"arm64"},
 		OSAdapters: []string{"raspberry_pi_os", "ubuntu", "debian_family"},

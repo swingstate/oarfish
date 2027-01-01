@@ -115,12 +115,14 @@ func TestPluginTableFileEqualsCode(t *testing.T) {
 }
 
 // The form of the table: ids, capabilities, profiles and platforms the broker
-// can check. The plugins are probe, tailscale, containers (G10.1), backup and files, and no
-// entry of G11 is in it. The ceiling of tailscale holds the two package
-// capabilities of its own package and one host for a link; that of containers
-// the two of the engine Podman and the read of its domain.
+// can check. The plugins are probe, tailscale, containers (G10.1), backup,
+// files and monitor (ADR 0031), and no entry of G11 is in it. The ceiling of
+// tailscale holds the two package capabilities of its own package and one
+// host for a link; that of containers the two of the engine Podman and the
+// read of its domain.
 func TestPluginTableForm(t *testing.T) {
-	if len(pluginTable) != 5 || pluginTable[4].ID != "files" || !slices.Equal(pluginTable[4].Ceiling, []string{"files.read", "files.write", "files.shares"}) ||
+	if len(pluginTable) != 6 || pluginTable[5].ID != "monitor" || !slices.Equal(pluginTable[5].Ceiling, []string{"system.read"}) ||
+		pluginTable[4].ID != "files" || !slices.Equal(pluginTable[4].Ceiling, []string{"files.read", "files.write", "files.shares"}) ||
 		pluginTable[3].ID != "backup" || !slices.Equal(pluginTable[3].Ceiling, []string{"backup.create", "files.shares"}) || pluginTable[2].ID != "containers" || !slices.Equal(pluginTable[2].Ceiling, []string{"host.read:containers", "package.install:podman", "package.remove:podman", "container.read", "container.control", "container.deploy", "container.create", "registry.credentials"}) || pluginTable[0].ID != "probe" || !slices.Equal(pluginTable[0].Ceiling, []string{"system.read"}) || pluginTable[0].Sandbox != sandboxNone ||
 		pluginTable[1].ID != "tailscale" || !slices.Equal(pluginTable[1].Ceiling, []string{"host.read:network", "tailscale.read", "tailscale.control", "package.install:tailscale", "package.remove:tailscale"}) || pluginTable[1].Sandbox != sandboxNone ||
 		len(pluginTable[0].LinkHosts) != 0 || !slices.Equal(pluginTable[1].LinkHosts, []string{"login.tailscale.com"}) {
@@ -240,7 +242,7 @@ func TestPluginLifecycle(t *testing.T) {
 	list := func() []pluginState {
 		t.Helper()
 		a := r.ask(t, pluginLine(opPluginList, ""))
-		if a.Code != codeSuccess || len(a.Plugins) != 5 {
+		if a.Code != codeSuccess || len(a.Plugins) != 6 {
 			t.Fatalf("list %+v", a)
 		}
 		return a.Plugins

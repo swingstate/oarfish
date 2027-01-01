@@ -105,6 +105,7 @@ func apiRoutes(cfg config, a *authAPI) map[string]route {
 	st := &settingsAPI{authAPI: *a, c: cfg.settings}
 	fi := &filesAPI{authAPI: *a, f: cfg.files}
 	sto := &storageAPI{authAPI: *a, m: cfg.storage}
+	mon := &monitorAPI{authAPI: *a, m: cfg.monitor}
 	hu := &hardwareUserAPI{authAPI: *a, m: cfg.hardwareUser}
 	ssh := &sshAccessAPI{authAPI: *a, m: cfg.sshAccess}
 	nc := &networkConfigAPI{authAPI: *a, m: cfg.networkConfig}
@@ -308,6 +309,16 @@ func apiRoutes(cfg config, a *authAPI) map[string]route {
 		}},
 		"/api/v1/storage": {target: audit.TargetStorage, endpoints: map[string]endpoint{
 			http.MethodGet: {access: needsSession, activity: true, handle: sto.get},
+		}},
+		// The page of the plugin Überwachung (ADR 0031 M5, ORB-MON-008).
+		"/api/v1/monitor": {target: audit.TargetMonitor, endpoints: map[string]endpoint{
+			http.MethodGet: {access: needsSession, activity: true, handle: a.whileMonitorOn(mon.get)},
+		}},
+		"/api/v1/monitor/check": {target: audit.TargetMonitor, endpoints: map[string]endpoint{
+			http.MethodPost: {access: needsSession, activity: true, handle: a.whileMonitorOn(mon.check)},
+		}},
+		"/api/v1/monitor/settings": {target: audit.TargetMonitor, endpoints: map[string]endpoint{
+			http.MethodPost: {access: needsSession, activity: true, handle: a.whileMonitorOn(mon.setSettings)},
 		}},
 		"/api/v1/storage/health": {target: audit.TargetStorage, endpoints: map[string]endpoint{
 			http.MethodGet: {access: needsSession, activity: true, handle: sto.healthOf},

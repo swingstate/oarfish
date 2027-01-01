@@ -299,6 +299,9 @@ const (
 	TargetStorage Target = "storage"
 	// TargetOS is the target of /api/v1/os and of its actions (OSU1).
 	TargetOS Target = "os"
+	// TargetMonitor is the target of /api/v1/monitor, the page of the plugin
+	// Überwachung (ADR 0031 M5).
+	TargetMonitor Target = "monitor"
 )
 
 // Result is the outcome. The set is closed.
@@ -645,7 +648,7 @@ var (
 	aggregated = map[Action]bool{LoginFailed: true, MFAFailed: true, RequestRejected: true, AdminFailed: true, PluginFailed: true, TailscaleFailed: true, EngineFailed: true, ContainerFailed: true, FilesListed: true, FilesViewed: true, StorageFailed: true, OSFailed: true, ShareFailed: true, AccountUserFailed: true, SSHFailed: true, NetworkFailed: true, BackupFailed: true, BackupRestoreFailed: true, JournalRead: true}
 	targets    = map[Target]bool{TargetNone: true, TargetSetup: true, TargetSession: true, TargetPassword: true, TargetAccount: true,
 		TargetDevice: true, TargetMetrics: true, TargetEvents: true, TargetSystem: true, TargetAdmin: true,
-		TargetUpdate: true, TargetServices: true, TargetPower: true, TargetSettings: true, TargetAbout: true, TargetHost: true, TargetPlugins: true, TargetFiles: true, TargetStorage: true, TargetOS: true,
+		TargetUpdate: true, TargetServices: true, TargetPower: true, TargetSettings: true, TargetAbout: true, TargetHost: true, TargetPlugins: true, TargetFiles: true, TargetStorage: true, TargetOS: true, TargetMonitor: true,
 		TargetSettingsLAN: true, TargetSettingsCertificate: true, TargetSettingsUpdateNotice: true, TargetSettingsTailnet: true, TargetSettingsHostname: true,
 		TargetSettingsUpdateChannel: true}
 	results = map[Result]bool{Success: true, InvalidCredentials: true, InvalidSetupToken: true, RateLimited: true,

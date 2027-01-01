@@ -3,6 +3,7 @@ package metrics
 import (
 	"fmt"
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -68,9 +69,53 @@ type AlertContext struct {
 	// SupportTier is the tier from device detection ("generic", "compatible", ...).
 	SupportTier string
 	// Drives are the drives whose last health reading warns, and DrivesAt is
-	// when that was (ADR 0018 ST-6a). Nothing reads the drives by a timer.
+	// when that was (ADR 0018 ST-6a). Nothing reads the drives by a timer
+	// unless the plugin monitor is active (ADR 0031).
 	Drives   []string
 	DrivesAt time.Time
+	// Scheduled are the findings of the scheduled checks of the plugin
+	// monitor (ADR 0031 M4, ORB-MON-007), each with the time of its reading
+	// in the params. Only what the live sampler cannot know reaches the
+	// dashboard from the store: a newer release, the drive health, the quiet
+	// hint of a job that failed three times. A stored finding of a rule the
+	// sampler measures itself never replaces or adds to the live list — the
+	// live reading wins (corrected 2027-01-01). While the plugin is off there
+	// are none.
+	Scheduled []Alert
+}
+
+// samplerRules are the ids of the rules the live sampler measures itself from
+// the snapshot, and samplerRulePrefixes the prefixes of the rules that name
+// their object after a colon. A stored finding of one of these rules never
+// reaches the dashboard: the live reading wins (ADR 0031 M4, corrected
+// 2027-01-01). A new rule of the sampler is added here together with the rule.
+// Drive health is not in this list: it comes from the last reading of the
+// storage cache, not from the snapshot, so a stored finding of it does reach
+// the dashboard.
+var samplerRules = map[string]bool{
+	"cpu_temperature":  true,
+	"undervoltage":     true,
+	"memory_available": true,
+	"swap_in_use":      true,
+	"network_no_link":  true,
+	"cpu_load":         true,
+	"support_generic":  true,
+}
+
+var samplerRulePrefixes = []string{"storage_usage:", "raid_degraded:", "raid_failed:", "write_load:"}
+
+// samplerOwned says whether the id belongs to a rule the live sampler
+// measures itself.
+func samplerOwned(id string) bool {
+	if samplerRules[id] {
+		return true
+	}
+	for _, p := range samplerRulePrefixes {
+		if strings.HasPrefix(id, p) {
+			return true
+		}
+	}
+	return false
 }
 
 // Evaluate applies all rules to a snapshot. The result is never nil, sorted by
@@ -78,6 +123,12 @@ type AlertContext struct {
 func Evaluate(s Snapshot, ctx AlertContext) []Alert {
 	alerts := []Alert{}
 	add := func(a Alert) { alerts = append(alerts, a) }
+	// The ids of the stored findings, so that a drive the store already
+	// carries is not alerted a second time from the cache (shown once).
+	scheduledIDs := make(map[string]bool, len(ctx.Scheduled))
+	for _, f := range ctx.Scheduled {
+		scheduledIDs[f.ID] = true
+	}
 
 	// 1. CPU temperature: the hottest sensor that stands for the processor.
 	if t, ok := hottestCPU(s.Temperatures); ok {
@@ -151,8 +202,13 @@ func Evaluate(s Snapshot, ctx AlertContext) []Alert {
 		add(a)
 	}
 
-	// 4b. The health of a drive, from the last reading.
+	// 4b. The health of a drive, from the last reading. A drive the stored
+	// findings already carry is not alerted again from the cache: shown once,
+	// with the time of its reading.
 	for _, d := range ctx.Drives {
+		if scheduledIDs["drive_health:"+d] {
+			continue
+		}
 		a := simple("drive_health", LevelRelevant, map[string]any{"drive": d, "read_at": ctx.DrivesAt.UTC().Format(time.RFC3339)})
 		a.ID += ":" + d
 		add(a)
@@ -191,6 +247,19 @@ func Evaluate(s Snapshot, ctx AlertContext) []Alert {
 	// the Device page, not as an alert (D-C44).
 	if ctx.SupportTier == "generic" {
 		add(simple("support_generic", LevelInformational, nil))
+	}
+
+	// 8. The findings of the scheduled checks of the plugin monitor
+	// (ORB-MON-007). Only what the live sampler cannot know reaches the
+	// dashboard from the store: a newer release, the drive health, the quiet
+	// hint of a job that failed three times. A stored finding of a rule the
+	// sampler measures itself never replaces or adds to the live list — the
+	// live reading wins (ADR 0031 M4, corrected 2027-01-01).
+	for _, f := range ctx.Scheduled {
+		if samplerOwned(f.ID) {
+			continue
+		}
+		add(f)
 	}
 
 	sort.SliceStable(alerts, func(i, j int) bool { return levelRank(alerts[i].Level) < levelRank(alerts[j].Level) })
@@ -250,6 +319,13 @@ func AlertKeys() []string {
 		{"write_load", nil}, {"raid_degraded", nil}, {"raid_failed", nil}, {"drive_health", nil},
 		{"swap_in_use", nil}, {"network_no_link", nil}, {"cpu_load", nil},
 		{"support_generic", nil}, {"undervoltage", nil},
+		// The findings of the plugin monitor (ADR 0031 M4): a newer Oarfish
+		// release, and the quiet hint of a job that failed three times, per job.
+		{"update_available", nil},
+		{"monitor_check_failed.sensors", nil},
+		{"monitor_check_failed.health", nil},
+		{"monitor_check_failed.release", nil},
+		{"monitor_check_failed.applist", nil},
 	} {
 		for _, part := range []string{"cause", "impact", "next"} {
 			if r.levels == nil {

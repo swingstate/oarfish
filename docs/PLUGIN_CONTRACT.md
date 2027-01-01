@@ -357,5 +357,6 @@ Table C-8 (machine-checked): listed exceptions.
 | Plugin | View | Reason | Decision |
 |---|---|---|---|
 | files | manager | Two panes with selection, drag and drop, upload and an editor cannot be said with the elements of C-4. The page is the core page `#/files`; no plugin process runs for it. | D-C158 |
+| monitor | overview | One compact row per check with state, last run, interval and a run button, plus a settings dialog, cannot be said with the elements of C-4. The page is the core page under Erweiterungen; no plugin process runs for it, the state lives in the service. | D-C197 |
 
 Candidates that their design stops may propose: the deploy assistant of the containers plugin (G10) and the conversation view of Oarfish Assist (G11). Before an exception is proposed, the design stop shows why a new element would not serve better; a new element helps every plugin, an exception helps one.

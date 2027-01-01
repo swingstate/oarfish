@@ -224,6 +224,12 @@
     {#snippet notice()}<UpdateNotice part="show" />{/snippet}
     {#if pluginView && backup && pluginView.plugin.id === 'backup'}
       <Lazy name="BackupPage" title={pluginName(backup.plugin)} props={{ title: pluginName(backup.plugin) }} />
+    {:else if pluginView && pluginView.plugin.id === 'monitor'}
+      <!-- The page of the plugin Überwachung is a compiled core page (contract
+           table C-8): the core renders it, no plugin process runs for it. -->
+      {#key pluginView.plugin.id}
+        <Lazy name="MonitorPage" title={pluginName(pluginView.plugin)} props={{ plugin: pluginView.plugin, view: pluginView.view }} />
+      {/key}
     {:else if pluginView}
       {#key pluginView.plugin.id}
         <Lazy name="PluginPage" title={pluginName(pluginView.plugin)} props={{ plugin: pluginView.plugin, view: pluginView.view }} />
