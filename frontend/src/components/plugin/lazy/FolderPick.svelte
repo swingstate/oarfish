@@ -79,7 +79,7 @@
   .pick {
     display: grid;
     gap: var(--space-2);
-    padding: var(--space-3);
+    padding: var(--space-2) var(--space-3);
     background: var(--color-surface-muted);
     border-radius: var(--radius-md);
   }
@@ -88,7 +88,7 @@
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: baseline;
-    gap: var(--space-2) var(--space-3);
+    gap: var(--space-1) var(--space-3);
     margin: 0;
   }
 

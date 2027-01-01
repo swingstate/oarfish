@@ -3021,6 +3021,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `ownTitle` | Eigener Container | Own container |
 | `ownAbout` | Ein Image Ihrer Wahl, zum Beispiel von Docker Hub. | An image of your choice, for example from Docker Hub. |
 | `ownStepImage` | Image wählen | Choose image |
+| `ownStepStorage` | Speicher | Storage |
 | `ownImageHelp` | Zum Beispiel nginx oder ghcr.io/name/image:tag. | For example nginx or ghcr.io/name/image:tag. |
 | `ownNameHelp` | Kleinbuchstaben, Ziffern und Bindestriche. | Lowercase letters, digits and hyphens. |
 | `ownUnchecked` | Oarfish hat dieses Image nicht geprüft. Nehmen Sie nur Images, deren Quelle Sie vertrauen. | Oarfish has not checked this image. Only use images from a source you trust. |
@@ -3137,7 +3138,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `driveTitle.other` | {name} (Laufwerk) | {name} (drive) |
 | `appsPlaceWhere` | Der Speicherort lässt sich in den Einstellungen der Seite Apps ändern. | The place can be changed in the settings of the page Apps. |
 | `ownFolderNumber` | Ordner {n} | Folder {n} |
-| `ownFolderMore` | Weiteren Ordner hinzufügen (optional) | Add another folder (optional) |
+| `ownFolderMore` | Weiterer Ordner: | Another folder: |
 | `ownFolderOn` | Liegt auf {place} | Stored on {place} |
 | `ownPlaceDefault` | Standard aus den Apps-Einstellungen | Default from the settings of Apps |
 | `ownPickUp` | Eine Ebene höher | One level up |

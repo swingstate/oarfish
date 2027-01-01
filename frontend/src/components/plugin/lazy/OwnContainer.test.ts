@@ -56,6 +56,10 @@ test('an own container: chosen, set up, checked and only then created', async ()
   const sent = server([], { '/api/v1/apps/own/plan': plan, '/api/v1/apps/own/create': op });
   render(PluginContainers, { plugin, pollMs: 1 });
   await toSetup();
+  await fireEvent.click(screen.getByTestId('own-var-add'));
+  await fireEvent.input(screen.getByTestId('own-var-name'), { target: { value: 'TOKEN' } });
+  await fireEvent.input(screen.getByTestId('own-var-value'), { target: { value: 'geheim' } });
+  await fireEvent.click(screen.getByTestId('own-next'));
   await fireEvent.click(screen.getByTestId('own-folder-existing'));
   await fireEvent.input(screen.getByTestId('own-folder-inside'), { target: { value: '/musik' } });
   // The drive itself cannot be given.
@@ -63,9 +67,6 @@ test('an own container: chosen, set up, checked and only then created', async ()
   expect((screen.getByTestId('own-next') as HTMLButtonElement).disabled).toBe(true);
   await fireEvent.click(await screen.findByText('musik'));
   await vi.waitFor(() => expect(screen.getByTestId('own-pick-path').textContent?.trim()).toBe('musik'));
-  await fireEvent.click(screen.getByTestId('own-var-add'));
-  await fireEvent.input(screen.getByTestId('own-var-name'), { target: { value: 'TOKEN' } });
-  await fireEvent.input(screen.getByTestId('own-var-value'), { target: { value: 'geheim' } });
   expect(sent.every((s) => s.url.endsWith('/own/folders'))).toBe(true);
   await fireEvent.click(screen.getByTestId('own-next'));
 
@@ -88,6 +89,7 @@ test('a container that ends at once says what is often missing', async () => {
   render(PluginContainers, { plugin, pollMs: 1 });
   await toSetup();
   await fireEvent.click(screen.getByTestId('own-next'));
+  await fireEvent.click(screen.getByTestId('own-next'));
   await fireEvent.click(await screen.findByTestId('own-create'));
   expect((await screen.findByRole('alert')).textContent).toContain('gleich wieder beendet');
 });
@@ -96,6 +98,7 @@ test('a refusal of the registry stays in the wizard', async () => {
   server([], { '/api/v1/apps/own/plan': 'image_not_found' });
   render(PluginContainers, { plugin, pollMs: 1 });
   await toSetup();
+  await fireEvent.click(screen.getByTestId('own-next'));
   await fireEvent.click(screen.getByTestId('own-next'));
   expect((await screen.findByRole('alert')).textContent).toContain('oder es ist privat');
   expect(screen.queryByTestId('own-review')).toBeNull();

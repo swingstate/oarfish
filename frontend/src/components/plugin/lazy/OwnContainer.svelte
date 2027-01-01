@@ -46,7 +46,7 @@
   }
   let { id, port, place, busy, address, errorText, oncreate, onback, onclose }: Props = $props();
 
-  const steps = [t.ownStepImage, t.appsStepSetup, t.appsStepReview];
+  const steps = [t.ownStepImage, t.appsStepSetup, t.ownStepStorage, t.appsStepReview];
   let step = $state(0);
   let named = $state(false);
   // svelte-ignore state_referenced_locally
@@ -62,7 +62,7 @@
   const portsOk = $derived(portsValid(spec.ports));
   const foldersOk = $derived(foldersValid(spec.folders));
   const variablesOk = $derived(variablesValid(spec.env));
-  const ready = $derived(step === 0 ? spec.image.trim() !== '' && nameValid(name) : step === 1 ? portsOk && foldersOk && variablesOk && spec.args.every((a) => a !== '') : plan !== null);
+  const ready = $derived(step === 0 ? spec.image.trim() !== '' && nameValid(name) : step === 1 ? portsOk && variablesOk && spec.args.every((a) => a !== '') : step === 2 ? foldersOk : plan !== null);
   const writes = $derived(spec.folders.some((f) => f.existing && f.write));
 
   const setup = $derived<KeyValueItem[]>([
@@ -110,15 +110,15 @@
       return;
     }
     plan = r.value;
-    void go(2);
+    void go(3);
   }
 
   async function submit(event: SubmitEvent): Promise<void> {
     event.preventDefault();
     if (busy || checking || !ready) return;
     if (step !== 0 && (await auth?.confirm()) === false) return;
-    if (step === 0) void go(1);
-    else if (step === 1) void check();
+    if (step < 2) void go(step + 1);
+    else if (step === 2) void check();
     else oncreate(plan!, name);
   }
   let auth = $state<ReturnType<typeof AdminField>>();
@@ -169,44 +169,6 @@
           {#if !portsOk}<p class="wrong">{t.ownPortsWrong}</p>{/if}
           {#if spec.ports.length < maxPorts}<button type="button" class="more" onclick={() => spec.ports.push({ host: null, inside: null, proto: 'tcp' })} data-testid="own-port-add">{t.ownPortAdd}</button>{/if}
         </fieldset>
-        <fieldset>
-          <legend>{t.ownFolders}</legend>
-          <p class="help">{t.ownFoldersHelp}</p>
-          {#each spec.folders as f, i (f)}
-            <div class="folder" role="group" aria-labelledby="{id}-folder-{i}">
-              <div class="head">
-                <span id="{id}-folder-{i}"><strong>{fmt('ownFolderNumber', { n: i + 1 })}</strong> · {f.existing ? t.ownFolderExisting : t.ownFolderNew}</span>
-                <button type="button" onclick={() => spec.folders.splice(i, 1)}>{t.appsRemove}</button>
-              </div>
-              <label class="small"><span>{t.ownFolderInside}</span><input type="text" bind:value={f.inside} placeholder="/data" autocapitalize="off" spellcheck="false" aria-invalid={f.inside === '' || insideValid(f.inside) ? undefined : 'true'} data-testid="own-folder-inside" /></label>
-              {#if !f.existing}
-                <p class="place" data-testid="own-where"><span>{fmt('ownFolderOn', { place: placeText(place) })}</span> <Badge tone="neutral">{t.ownPlaceDefault}</Badge></p>
-              {:else}
-                  <FolderPick
-                    drive={f.drive}
-                    path={f.path}
-                    {errorText}
-                    onpick={(d, p) => {
-                      f.drive = d;
-                      f.path = p;
-                    }}
-                  />
-                <label class="check"><input type="checkbox" bind:checked={f.write} data-testid="own-folder-write" /> {t.ownFolderWrite}</label>
-                {#if f.write}<p class="wrong">{t.ownFolderWriteWarn}</p>{/if}
-              {/if}
-            </div>
-          {/each}
-          <!-- The next folder is offered once the ones before it are filled in. -->
-          {#if spec.folders.length < maxFolders && foldersOk}
-            <div class={['add', spec.folders.length > 0 && 'next']} data-testid="own-folder-add">
-              {#if spec.folders.length > 0}<p class="help">{t.ownFolderMore}</p>{/if}
-              <div class="row">
-                <button type="button" onclick={() => spec.folders.push({ inside: '', existing: false, drive: '', path: '', write: false })} data-testid="own-folder-new">{t.ownFolderNew}</button>
-                <button type="button" onclick={() => spec.folders.push({ inside: '', existing: true, drive: '', path: '', write: false })} data-testid="own-folder-existing">{t.ownFolderExisting}</button>
-              </div>
-            </div>
-          {/if}
-        </fieldset>
         <details>
           <summary>{t.ownMore}</summary>
           <div class="page">
@@ -242,6 +204,45 @@
             <label class="check"><input type="checkbox" bind:checked={spec.boot} /> {t.ownBoot}</label>
           </div>
         </details>
+      {:else if step === 2}
+        <fieldset>
+          <legend>{t.ownFolders}</legend>
+          <p class="help">{t.ownFoldersHelp}</p>
+          {#each spec.folders as f, i (f)}
+            <div class="folder">
+              <div class="row">
+                <label class="small wide">
+                  <span><strong>{fmt('ownFolderNumber', { n: i + 1 })} · {f.existing ? t.ownFolderExisting : t.ownFolderNew}</strong> · {t.ownFolderInside}</span>
+                  <input type="text" bind:value={f.inside} placeholder="/data" autocapitalize="off" spellcheck="false" aria-invalid={f.inside === '' || insideValid(f.inside) ? undefined : 'true'} data-testid="own-folder-inside" />
+                </label>
+                <button type="button" onclick={() => spec.folders.splice(i, 1)}>{t.appsRemove}</button>
+              </div>
+              {#if !f.existing}
+                <p class="place" data-testid="own-where"><span>{fmt('ownFolderOn', { place: placeText(place) })}</span> <Badge tone="neutral">{t.ownPlaceDefault}</Badge></p>
+              {:else}
+                <FolderPick
+                  drive={f.drive}
+                  path={f.path}
+                  {errorText}
+                  onpick={(d, p) => {
+                    f.drive = d;
+                    f.path = p;
+                  }}
+                />
+                <label class="check"><input type="checkbox" bind:checked={f.write} data-testid="own-folder-write" /> {t.ownFolderWrite}</label>
+                {#if f.write}<p class="wrong">{t.ownFolderWriteWarn}</p>{/if}
+              {/if}
+            </div>
+          {/each}
+          <!-- The next folder is offered once the ones before it are filled in. -->
+          {#if spec.folders.length < maxFolders && foldersOk}
+            <div class={['row', 'add', spec.folders.length > 0 && 'next']} data-testid="own-folder-add">
+              {#if spec.folders.length > 0}<span class="help">{t.ownFolderMore}</span>{/if}
+              <button type="button" onclick={() => spec.folders.push({ inside: '', existing: false, drive: '', path: '', write: false })} data-testid="own-folder-new">{t.ownFolderNew}</button>
+              <button type="button" onclick={() => spec.folders.push({ inside: '', existing: true, drive: '', path: '', write: false })} data-testid="own-folder-existing">{t.ownFolderExisting}</button>
+            </div>
+          {/if}
+        </fieldset>
       {:else}
         <div data-testid="own-review">
           <KeyValueList lined items={setup} />
@@ -262,7 +263,7 @@
       <button type="button" disabled={busy || checking} onclick={onclose}>{t.plgCancel}</button>
       <span class="gap"></span>
       {#if step > 0 || onback}<button type="button" disabled={busy || checking} onclick={() => (step === 0 ? onback?.() : void go(step - 1))} data-testid="own-back">{t.appsBack}</button>{/if}
-      <button type="submit" class="primary" disabled={busy || checking || !ready} data-testid={step === 2 ? 'own-create' : 'own-next'}>{step === 2 ? t.appsAddConfirm : t.appsNext}</button>
+      <button type="submit" class="primary" disabled={busy || checking || !ready} data-testid={step === 3 ? 'own-create' : 'own-next'}>{step === 3 ? t.appsAddConfirm : t.appsNext}</button>
     </div>
   </form>
 </Dialog>
@@ -314,24 +315,14 @@
     padding-top: var(--space-3);
   }
 
-  .head {
-    display: flex;
+  .row.add {
     align-items: center;
-    justify-content: space-between;
-    gap: var(--space-2);
-  }
-
-  .add {
-    display: grid;
-    gap: var(--space-2);
   }
 
   /* Further folders stand apart from the ones that are set up. */
   .next {
-    margin-top: var(--space-2);
-    padding: var(--space-3);
-    border: 1px dashed var(--color-border);
-    border-radius: var(--radius-md);
+    padding-top: var(--space-2);
+    border-top: 1px dashed var(--color-border);
   }
 
   .field,
@@ -352,7 +343,7 @@
 
   .folder {
     gap: var(--space-2);
-    padding: var(--space-3);
+    padding: var(--space-2) var(--space-3);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-md);
   }
