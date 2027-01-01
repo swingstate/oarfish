@@ -3,6 +3,8 @@
 // mode. All values are synthetic; no host name, user name or address appears.
 import type { MonitorCheck, MonitorHistory, MonitorJob, MonitorPageData } from './monitor.svelte';
 import type { PluginEntry, PluginsOverview } from './plugins.svelte';
+import { arrayUse, health as driveHealth, mirrored, storageServer } from './drives.fixtures';
+import { piMetrics, piSnapshot } from './metrics.fixtures';
 
 const at = '2027-01-01T12:00:00Z';
 const earlier = '2027-01-01T11:55:00Z';
@@ -123,9 +125,18 @@ export function monitorHistory(name: string, now = Date.now()): MonitorHistory {
     on,
     day: on ? values(288, 5 * 60_000) : {},
     month: on ? values(30, 86_400_000) : {},
-    full_in_days: on && warm ? { '/srv/data': 12 } : {},
+    full_in_days: on && warm ? { '/mnt/daten': 12 } : {},
     limits: { temp_relevant: 70, temp_critical: 80, storage_relevant: 85 },
   };
+}
+
+/** The storage routes of a scenario: a system card and a mirrored pair, one drive ailing in the finding case. */
+export function monitorStorage(name: string, path: string): Response | null {
+  const warm = name === 'monitor-finding';
+  const snapshot = { ...piMetrics, storage: [...piSnapshot.storage, { ...arrayUse, used_percent: warm ? 91 : 63 }] };
+  if (path === '/api/v1/metrics') return new Response(JSON.stringify(snapshot));
+  const drives = [driveHealth({ name: 'nvme0n1', life_percent: 95, celsius: 53, spare_percent: 100, written_bytes: 4.2e12, hours: 2310, starts: 41, unsafe: 6, media_errors: 0 }), driveHealth({ name: 'nvme1n1', warning: warm, life_percent: 87, celsius: 49, media_errors: warm ? 12 : 0 })];
+  return storageServer(mirrored, mirrored, 'success', drives).reply(path);
 }
 
 /** The names of the scenarios of the page. */

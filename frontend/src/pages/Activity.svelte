@@ -15,7 +15,7 @@
   // docs/UI.md, "Activity page": one tab at a time, each with its own address;
   // only the open tab reads anything.
   let hash = $state(location.hash);
-  // The area Monitoring is there only while its plugin contributes it (D-C200).
+  // The area Monitoring is there only while its plugin contributes it (D-C202).
   const monitor = $derived(contributions('page', (c) => c.view !== undefined).find(({ plugin }) => plugin.id === 'monitor')?.plugin);
   const shown = $derived(activityTabs.filter((id) => id !== 'monitoring' || monitor));
   const tab = $derived.by(() => {

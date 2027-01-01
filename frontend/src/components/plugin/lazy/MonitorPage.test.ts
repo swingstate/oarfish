@@ -1,7 +1,7 @@
 import { cleanup, render, screen } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, test, vi } from 'vitest';
 import MonitorPage from './MonitorPage.svelte';
-import { monitorHistory, monitorScenario, monitorScenarioNames } from '../../../lib/monitor.fixtures';
+import { monitorHistory, monitorStorage, monitorScenario, monitorScenarioNames } from '../../../lib/monitor.fixtures';
 import { forgetMonitor } from '../../../lib/monitor.svelte';
 import { installMonitorMock } from '../../../dev/monitorMock';
 import type { PluginEntry } from '../../../lib/plugins.svelte';
@@ -36,7 +36,7 @@ function serve(scenario: string, checkStatus = 200): void {
     if (url.includes('/api/v1/monitor')) {
       return new Response(JSON.stringify(data));
     }
-    return new Response('{}', { status: 404 });
+    return monitorStorage(scenario, url) ?? new Response('{}', { status: 404 });
   }));
 }
 
@@ -60,7 +60,7 @@ test('the three areas show every check, each area with its last run and one butt
   expect(screen.getAllByText('Jetzt prüfen').length).toBe(3);
   expect(screen.getAllByText(/Zuletzt/).length).toBe(3);
   expect(screen.getByText('52 °C')).toBeTruthy();
-  expect(screen.getByText('/srv/data')).toBeTruthy();
+  await vi.waitFor(() => expect(screen.getByText('/mnt/daten')).toBeTruthy());
   expect(screen.getByTestId('mon-hints').textContent).toBe('Hinweise: 0');
 });
 
@@ -70,12 +70,24 @@ test('the history draws the chosen series with its thresholds and both ranges', 
   await vi.waitFor(() => expect(screen.getByRole('img', { name: /^Verlauf Temperatur/ })).toBeTruthy());
   expect(screen.getByText('Hinweis ab 70 °C')).toBeTruthy();
   expect(screen.getByText('kritisch ab 80 °C')).toBeTruthy();
-  expect(screen.getByText(/in etwa 12 Tagen voll/)).toBeTruthy();
   (screen.getByRole('button', { name: '30 Tage' }) as HTMLButtonElement).click();
   await vi.waitFor(() => expect(screen.getByText('vor 30 Tagen')).toBeTruthy());
   (screen.getByRole('button', { name: 'Verlauf von Lüfter zeigen' }) as HTMLButtonElement).click();
   await vi.waitFor(() => expect(screen.getByRole('img', { name: /^Verlauf Lüfter/ })).toBeTruthy());
   expect(screen.queryByText('Hinweis ab 70 °C')).toBeNull();
+});
+
+test('storage is grouped by drive, names the affected folders and opens the SMART values', async () => {
+  serve('monitor-finding');
+  render(MonitorPage, { plugin });
+  await vi.waitFor(() => expect(screen.getByText(/Fehler am Laufwerk nvme1n1\. Betroffen: \/mnt\/daten\./)).toBeTruthy());
+  // The system card carries the system folders, the mirror its own.
+  expect(screen.getByTestId('mon-drive-md127').textContent).toContain('/mnt/daten');
+  expect(screen.getByTestId('mon-drive-md127').textContent).toContain('läuft voll');
+  expect(screen.getByTestId('mon-drive-mmcblk0').textContent).toContain('/boot/firmware');
+  (screen.getByRole('button', { name: 'SMART-Werte von nvme0n1' }) as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(screen.getByText('SMART-Werte nvme0n1')).toBeTruthy());
+  expect(screen.getByText('2.310')).toBeTruthy();
 });
 
 test('without a history there is no range and no chart, and the page says how to switch it on', async () => {

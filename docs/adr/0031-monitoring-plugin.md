@@ -212,3 +212,8 @@ Ergänzung vom 1. Januar 2027 (M10, M11, D-C198): Die Seite bekommt drei Bereich
 - The memory tile shows the sum of the app containers. A course per single app is not recorded.
 - Not measured or tested on hardware yet: write volume of the history file and memory of the 24 hour ring (M9).
 
+### Amendment 2027-01-01: name and place (D-C202)
+
+- The plugin is called **Monitoring** in both languages. Its page is the area `#/activity/monitoring` of the page Aktivität; this replaces the place under Erweiterungen of M5 and M11. Contract table C-8 keeps the row of the view `overview`, which now leads there.
+- The part Speicher is grouped by drive or array, with the folders on each, the affected folders in words when a drive or array has a fault, and the SMART values per drive. It reads the routes of the page Speicher and one metrics snapshot.
+

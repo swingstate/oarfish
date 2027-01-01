@@ -153,7 +153,7 @@
     const found = target.id === 'containers' ? appsPage() : contributions('page', (c) => c.view !== undefined).find(({ plugin }) => plugin.id === target.id);
     return found ? { plugin: found.plugin, view: target.view } : null;
   });
-  // Monitoring is an area of Aktivität (D-C200); its plugin address leads there.
+  // Monitoring is an area of Aktivität (D-C202); its plugin address leads there.
   $effect(() => {
     if (pluginView?.plugin.id === 'monitor') location.replace('#/activity/monitoring');
   });

@@ -9,7 +9,7 @@
 // the mocked session (session.ts answers only a 401 with session loss). Nothing
 // reaches a real service. The event stream is a silent stand-in for the same
 // reason. Not in the production build (vite.config.ts checks that).
-import { monitorHistory, monitorOverview, monitorScenario, monitorScenarioNames } from '../lib/monitor.fixtures';
+import { monitorHistory, monitorOverview, monitorStorage, monitorScenario, monitorScenarioNames } from '../lib/monitor.fixtures';
 
 /** A unique string: the production build is checked for it. */
 export const devMockMarker = 'oarfish-dev-mock';
@@ -74,6 +74,8 @@ export function installMonitorMock(name: string): boolean {
         }
         return new Response(JSON.stringify(data));
       }
+      const storage = monitorStorage(name, url.pathname);
+      if (storage) return storage;
       // Any other request to the service: not found, never a pass-through (see
       // the header comment). Non-api requests (assets) go on unchanged.
       if (url.pathname.startsWith('/api/')) {

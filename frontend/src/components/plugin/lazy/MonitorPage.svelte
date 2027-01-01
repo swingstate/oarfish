@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import MonitorChart from './MonitorChart.svelte';
+  import MonitorStorage from './MonitorStorage.svelte';
   import Dialog from '../../Dialog.svelte';
   import FormMessage from '../../FormMessage.svelte';
   import { t, fmt, msg } from '../../../lib/i18n';
@@ -23,7 +24,7 @@
   } from '../../../lib/monitor.svelte';
 
   // The area Monitoring of the page Aktivität, #/activity/monitoring (ADR 0031
-  // M5 and M11, D-C200, ORB-MON-008, -019). Three parts (Hardware, Speicher,
+  // M5 and M11, D-C202, ORB-MON-008, -019). Three parts (Hardware, Speicher,
   // Updates und Software), each with its last run and one "Jetzt prüfen"; the
   // intervals and the switch of the history stand in a dialog. The data comes
   // from the routes of the core; no plugin process runs for it.
@@ -157,11 +158,6 @@
 
   // ---- the volumes and the software rows ------------------------------------
   const volumes = $derived(Object.entries((param('disk', 'volumes') as Record<string, number> | undefined) ?? {}).sort(([a], [b]) => a.localeCompare(b)));
-  const fullText = (mount: string): string => {
-    const days = history?.full_in_days[mount];
-    return days === undefined ? '' : fmt('monFullIn', { n: days });
-  };
-
   interface Row {
     id: string;
     detail: string;
@@ -302,33 +298,12 @@
     <div class="lower">
       <section class="box" aria-label={t.monAreaStorage}>
         {@render head('storage', t.monAreaStorage)}
-        <ul class="rows">
-          <li class="row">
-            <span class="name">{checkName('disk')}</span>
-            <span class="detail"></span>
-            {@render dot(stateOf('disk'))}
-          </li>
-          {#each volumes as [mount, percent] (mount)}
-            <li class="row volume">
-              <span class="name mono">{mount}</span>
-              <span class="detail">
-                <meter min="0" max="100" high={history?.limits.storage_relevant ?? 85} value={percent} aria-label={mount}></meter>
-                <span class="secondary">{fullText(mount)}</span>
-              </span>
-              <span>{fmt('monPercent', { n: Math.round(percent) })}</span>
-            </li>
+        <div class="summary">
+          {#each ['disk', 'raid', 'drive_health'] as id (id)}
+            <span class="check">{checkName(id)} {@render dot(stateOf(id))}</span>
           {/each}
-          <li class="row">
-            <span class="name">{checkName('raid')}</span>
-            <span class="detail">{@render strip('raid', checkName('raid'))}</span>
-            {@render dot(stateOf('raid'))}
-          </li>
-          <li class="row">
-            <span class="name">{checkName('drive_health')}</span>
-            <span class="detail">{@render strip('drive', checkName('drive_health'))}</span>
-            {@render dot(stateOf('drive_health'))}
-          </li>
-        </ul>
+        </div>
+        <MonitorStorage {history} stamp={data} {volumes} />
       </section>
 
       <section class="box" aria-label={t.monAreaSoftware}>
@@ -482,6 +457,17 @@
       grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     }
   }
+  .summary {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-4);
+    font-size: var(--text-sm);
+    padding-block: var(--space-2);
+  }
+  .check {
+    display: inline-flex;
+    gap: var(--space-2);
+  }
   .row {
     border-top: 1px solid var(--color-border);
     min-height: 2.1rem;
@@ -499,10 +485,6 @@
     align-items: center;
     gap: var(--space-2);
     min-width: 0;
-  }
-  meter {
-    width: 10rem;
-    max-width: 100%;
   }
   .state {
     display: inline-flex;
