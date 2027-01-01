@@ -46,8 +46,11 @@
   }
   let { id, port, place, busy, address, errorText, oncreate, onback, onclose }: Props = $props();
 
-  const steps = [t.ownStepImage, t.appsStepSetup, t.ownStepStorage, t.appsStepReview];
+  const steps = [t.ownStepImage, t.appsStepSetup, t.appsStepReview];
+  // The page: image, setup, storage, overview. Storage is the second part of the
+  // step "Einrichten", so the line of steps above shows three.
   let step = $state(0);
+  const parts = [t.ownPartGeneral, t.ownStepStorage];
   let named = $state(false);
   // svelte-ignore state_referenced_locally
   let spec = $state<OwnSpec>({ image: '', name: '', ports: [{ host: port, inside: 80, proto: 'tcp' }], folders: [], env: [], args: [], memory_mb: 256, boot: true });
@@ -125,10 +128,17 @@
 </script>
 
 <Dialog {id} title={t.ownTitle} busy={busy || checking} {onclose} medium>
-  <WizardSteps {steps} {step} />
+  <WizardSteps {steps} step={step < 2 ? step : step - 1} />
   <form novalidate autocomplete="off" onsubmit={(e) => void submit(e)}>
     <div class="page">
-      <h3 class="visually-hidden" tabindex="-1" bind:this={heading}>{steps[step]}</h3>
+      <h3 class="visually-hidden" tabindex="-1" bind:this={heading}>{step === 2 ? t.ownStepStorage : steps[step < 2 ? step : 2]}</h3>
+      {#if step === 1 || step === 2}
+        <ul class="parts" aria-label={t.appsStepSetup}>
+          {#each parts as part, i (part)}
+            <li aria-current={step === i + 1 ? 'step' : undefined}>{part}</li>
+          {/each}
+        </ul>
+      {/if}
       {#if step === 0}
         <label class="field">
           <span>{t.appsImageHeading}</span>
@@ -313,6 +323,29 @@
 
   details .page {
     padding-top: var(--space-3);
+  }
+
+  /* The two parts of the step "Einrichten". */
+  .parts {
+    display: flex;
+    gap: var(--space-4);
+    margin: 0;
+    padding: 0;
+    border-bottom: 1px solid var(--color-border);
+    list-style: none;
+    font-size: var(--text-sm);
+    color: var(--color-text-secondary);
+  }
+
+  .parts li {
+    padding-bottom: var(--space-1);
+    border-bottom: 2px solid transparent;
+  }
+
+  .parts [aria-current] {
+    font-weight: var(--weight-semibold);
+    color: var(--color-text);
+    border-color: var(--color-accent);
   }
 
   .row.add {

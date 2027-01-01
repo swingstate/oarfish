@@ -2318,6 +2318,7 @@ export const deUi = {
   ownTitle: 'Eigener Container',
   ownAbout: 'Ein Image Ihrer Wahl, zum Beispiel von Docker Hub.',
   ownStepImage: 'Image wählen',
+  ownPartGeneral: 'Allgemein',
   ownStepStorage: 'Speicher',
   ownImageHelp: 'Zum Beispiel nginx oder ghcr.io/name/image:tag.',
   ownNameHelp: 'Kleinbuchstaben, Ziffern und Bindestriche.',
