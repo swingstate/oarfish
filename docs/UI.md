@@ -3031,6 +3031,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `ownTitle` | Eigener Container | Own container |
 | `ownAbout` | Ein Image Ihrer Wahl, zum Beispiel von Docker Hub. | An image of your choice, for example from Docker Hub. |
 | `ownStepImage` | Image wählen | Choose image |
+| `ownPartGeneral` | Allgemein | General |
 | `ownStepStorage` | Speicher | Storage |
 | `ownImageHelp` | Zum Beispiel nginx oder ghcr.io/name/image:tag. | For example nginx or ghcr.io/name/image:tag. |
 | `ownNameHelp` | Kleinbuchstaben, Ziffern und Bindestriche. | Lowercase letters, digits and hyphens. |

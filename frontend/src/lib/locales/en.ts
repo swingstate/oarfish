@@ -2316,6 +2316,7 @@ export const enUi: { [K in keyof typeof deUi]: string } = {
   ownTitle: 'Own container',
   ownAbout: 'An image of your choice, for example from Docker Hub.',
   ownStepImage: 'Choose image',
+  ownPartGeneral: 'General',
   ownStepStorage: 'Storage',
   ownImageHelp: 'For example nginx or ghcr.io/name/image:tag.',
   ownNameHelp: 'Lowercase letters, digits and hyphens.',
