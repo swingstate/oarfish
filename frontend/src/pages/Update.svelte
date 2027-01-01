@@ -832,6 +832,11 @@
     padding-top: var(--space-3);
     border-top: 1px solid var(--color-border);
   }
+  /* The progress gets the focus from the script after "Installieren", so that a screen reader reads it.
+     It is not a control and shows no frame, like a heading (styles/base.css). */
+  .part[tabindex='-1']:focus-visible {
+    outline: none;
+  }
 
   /* The settings of the update stand at the foot of the card. */
   .foot {
