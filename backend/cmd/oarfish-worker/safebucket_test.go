@@ -15,7 +15,7 @@ func TestSafebucket(t *testing.T) {
 		t.Fatal(err)
 	}
 	var calls []string
-	h := packageHost{root: root, pause: time.Millisecond, run: func(_ context.Context, path string, args []string) ([]byte, int, error) {
+	h := packageHost{stateDir: t.TempDir(), root: root, pause: time.Millisecond, run: func(_ context.Context, path string, args []string) ([]byte, int, error) {
 		calls = append(calls, path+" "+strings.Join(args, " "))
 		switch args[0] {
 		case "ps":

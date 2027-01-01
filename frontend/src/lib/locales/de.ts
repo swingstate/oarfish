@@ -2198,6 +2198,8 @@ export const deUi = {
   appsDetails: 'Details',
   appsDetailData: 'Größe der Daten',
   appsSettingsOf: 'Einstellungen: {name}',
+  appsSettingsHost: 'Adresse',
+  appsSettingsHostHint: 'Name oder IP-Adresse, unter der {name} geöffnet wird.',
   appsSettingsPortHint: 'Von 8080 bis 8099.',
   appsSettingsMemory: 'Arbeitsspeicher',
   appsSettingsMemoryHint: 'So viel nimmt die App höchstens.',

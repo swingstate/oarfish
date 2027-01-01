@@ -3373,6 +3373,8 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `appsDetails` | Details | Details |
 | `appsDetailData` | Größe der Daten | Size of the data |
 | `appsSettingsOf` | Einstellungen: {name} | Settings: {name} |
+| `appsSettingsHost` | Adresse | Address |
+| `appsSettingsHostHint` | Name oder IP-Adresse, unter der {name} geöffnet wird. | The name or IP address {name} is opened with. |
 | `appsSettingsPortHint` | Von 8080 bis 8099. | From 8080 to 8099. |
 | `appsSettingsMemory` | Arbeitsspeicher | Memory |
 | `appsSettingsMemoryHint` | So viel nimmt die App höchstens. | The app takes at most this much. |

@@ -507,6 +507,8 @@ Owner request in chat on 2026-12-29. Every app has the restart policy `always`, 
 - **Locked.** The names of the first account, the client address header and Pi-hole's listening mode are refused. A variable of the owner replaces a variable of the same name from the list.
 - **Secrets.** A name that looks like a secret (password, token, key, address with a login) is returned without its value; the page keeps or replaces it.
 - **Change and way back.** A record in `apps/changes/` is written first. The container is made anew with the same image and folders. When the app does not answer, the old values come back; after a power cut the next start finishes the way back. A stopped app is stopped again after the check.
+- **Apps with several containers.** Memory, log size and variables go to the main container; the others keep running. A new port makes all containers of the app anew with the images they run, because one of them holds the network. Names that point to the further containers, their keys and the closed registration are locked.
+- **SafeBucket address.** The page shows the address the app is set up for. A new one rewrites the address lines of its file and the access rule of its store; keys and first account stay. Publishing it further also needs a reachable file store; the storage lines stay locked.
 - **Gap.** The backup does not carry these values; after a restore the defaults of the list apply. Open for a later change.
 - **Not checked:** nothing was run on a device.
 

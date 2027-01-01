@@ -44,6 +44,11 @@ type settingsChange struct {
 	Old     keptSettings `json:"old"`
 	// Stopped: a person had stopped the app.
 	Stopped bool `json:"stopped,omitempty"`
+	// Parts are the images of the further containers, as they run.
+	Parts map[string]string `json:"parts,omitempty"`
+	// OldHost and NewHost: the address of an app that is set up for one.
+	OldHost string `json:"old_host,omitempty"`
+	NewHost string `json:"new_host,omitempty"`
 }
 
 func settingsName(app string) string { return filepath.Join(appsDir, "settings", app+".json") }
@@ -73,11 +78,11 @@ func (h packageHost) keepSettings(app string, s keptSettings) error {
 	return h.keep(settingsName(app), s, maxSettingsFile)
 }
 
-// settable says whether the settings of an app can be changed: one container
-// (apps with parts and own containers follow).
+// settable says whether the settings of an app can be changed (own containers
+// follow).
 func settable(app string) bool {
 	t, ok := containerTemplates[app]
-	return ok && !t.blocked && len(t.parts) == 0
+	return ok && !t.blocked
 }
 
 // markSettable marks the rows whose settings the page may open.
@@ -92,12 +97,14 @@ func markSettable(rows []containerRow) {
 func lockedEnv(app string) []string {
 	t := containerTemplates[app]
 	var out []string
-	for _, n := range []string{t.userEnv, t.passwordEnv} {
-		if n != "" {
-			out = append(out, n)
+	add := func(names ...string) {
+		for _, n := range names {
+			if n != "" && !slices.Contains(out, n) {
+				out = append(out, n)
+			}
 		}
 	}
-	add := func(names ...string) { out = append(out, names...) }
+	add(t.userEnv, t.passwordEnv)
 	if t.https {
 		add("IP_HEADER", "IP_HEADER_TRUSTED_PROXIES")
 	}
@@ -105,8 +112,39 @@ func lockedEnv(app string) []string {
 	if t.secretAfter != "" {
 		add("FTLCONF_dns_listeningMode")
 	}
+	// The keys of an app with parts, and where it finds them.
+	if t.secrets != nil {
+		for _, line := range t.secrets(appKeys{}) {
+			name, _, _ := strings.Cut(line, "=")
+			add(name)
+		}
+	}
+	if len(t.parts) > 0 {
+		for _, e := range t.env {
+			if name, _, _ := strings.Cut(e, "="); slices.Contains(partEnv, name) {
+				add(name)
+			}
+		}
+	}
+	// SafeBucket: its address, its keys, its storage and its first account.
+	// The sign-in providers may be extended.
+	if app == "safebucket" {
+		for _, line := range strings.Split(safebucketEnv(deployChoice{}, appKeys{}), "\n") {
+			name, _, _ := strings.Cut(line, "=")
+			if strings.HasPrefix(name, "APP__") && name != "APP__MFA_REQUIRED" && name != "APP__TRASH_RETENTION_DAYS" &&
+				name != "APP__MAX_UPLOAD_SIZE" && name != "APP__STATIC_FILES__ENABLED" ||
+				strings.HasPrefix(name, "STORAGE__") || strings.HasPrefix(name, "DATABASE__") {
+				add(name)
+			}
+		}
+	}
 	return out
 }
+
+// partEnv are the names of the list that point an app to its further
+// containers or close its registration.
+var partEnv = []string{"HOST", "MONGO_URI", "ALLOW_REGISTRATION", "DB_HOSTNAME", "REDIS_HOSTNAME", "REDIS_SERVER_HOST",
+	"USERMAP_UID", "USERMAP_GID", "PAPERLESS_ADMIN_USER"}
 
 // logSizeOf reads the size of the log a container was made with, for an app
 // that was set up before the size was kept.
@@ -147,6 +185,81 @@ func (h packageHost) withSettings(app string, c *deployChoice) (drop func(), ok 
 		return func() {}, false
 	}
 	return drop, true
+}
+
+// hostOf reads the address SafeBucket is set up for.
+func (h packageHost) hostOf(folder string) string {
+	b, err := readBounded(h.path(folder+"/app.env"), maxSettingsFile)
+	if err != nil {
+		return ""
+	}
+	for _, line := range strings.Split(string(b), "\n") {
+		if v, ok := strings.CutPrefix(line, "APP__API_URL=http://"); ok {
+			if i := strings.LastIndexByte(v, ':'); i > 0 && reAppHost.MatchString(v[:i]) {
+				return v[:i]
+			}
+		}
+	}
+	return ""
+}
+
+// readdress writes the address lines of SafeBucket's file anew and lets the
+// page at that address, and only it, reach the store. Keys and account stay.
+func (h packageHost) readdress(ctx context.Context, folder, host string, port int) bool {
+	b, err := readBounded(h.path(folder+"/app.env"), maxSettingsFile)
+	if err != nil {
+		return false
+	}
+	web := "http://" + host + ":" + strconv.Itoa(port)
+	set := map[string]string{"APP__API_URL": web, "APP__WEB_URL": web, "APP__ALLOWED_ORIGINS": web,
+		"STORAGE__RUSTFS__EXTERNAL_ENDPOINT": "http://" + host + ":9000"}
+	lines := strings.Split(string(b), "\n")
+	for i, line := range lines {
+		name, _, _ := strings.Cut(line, "=")
+		if v, ok := set[name]; ok {
+			lines[i] = name + "=" + v
+		}
+	}
+	on := h.deployFacts(deployChoice{})
+	return h.privateFile(folder+"/app.env", strings.Join(lines, "\n"), on.uid, on.gid) == nil &&
+		h.makeBucket(ctx, "oarfish-safebucket-store", web) == nil
+}
+
+// partImages are the images the further containers run.
+func (h packageHost) partImages(ctx context.Context, app string) (map[string]string, bool) {
+	out := map[string]string{}
+	for _, p := range containerTemplates[app].parts {
+		b, code, err := h.run(ctx, podmanTool, []string{"inspect", "--type", "container", "--format", "{{.ImageName}}", "oarfish-" + app + "-" + p.name})
+		image := strings.TrimSpace(string(b))
+		if err != nil || code != 0 || !reImageRef.MatchString(image) {
+			return nil, false
+		}
+		out[p.name] = image
+	}
+	return out, true
+}
+
+// remakeParts makes the further containers anew. The first one holds the
+// network of all, so a new port means new containers for each; their folders
+// and files stay.
+func (h packageHost) remakeParts(ctx context.Context, app string, c settingsChange, port, logMB int) bool {
+	t := containerTemplates[app]
+	names := containerNames(app)
+	for _, name := range names {
+		if !h.podman(ctx, "rm", "--force", "--ignore", name) {
+			return false
+		}
+	}
+	choice := deployChoice{Template: app, Port: port, LogMB: logMB}
+	for i, p := range t.parts {
+		args := partArgs(choice, c.Folder, i)
+		// The image that ran, not the one this program came with.
+		args[len(args)-1-len(p.args)] = c.Parts[p.name]
+		if !h.podman(ctx, args...) {
+			return false
+		}
+	}
+	return true
 }
 
 // currentSettings are the values the app runs with.
@@ -191,6 +304,12 @@ func (h packageHost) appSettingsView(ctx context.Context, id string, on deployHo
 	if v.Locked == nil {
 		v.Locked = []string{}
 	}
+	if row.Template == "safebucket" {
+		folder := h.dataFolder(ctx, row)
+		if v.Host = h.hostOf(folder); folder == "" || v.Host == "" {
+			return nil, refusalFolder
+		}
+	}
 	for _, e := range s.Env {
 		x := appsettings.ViewVar{Name: e.Name, Value: e.Value}
 		if appsettings.Secret(e.Name) {
@@ -231,8 +350,25 @@ func (h packageHost) setSettings(ctx context.Context, id string, want appsetting
 		}
 		next.Env = append(next.Env, appsettings.Var{Name: e.Name, Value: e.Value})
 	}
+	folder := ""
+	if len(t.folders) > 0 {
+		if folder = h.dataFolder(ctx, row); folder == "" {
+			return refusalFolder
+		}
+	}
+	oldHost, newHost := "", ""
+	if app == "safebucket" {
+		if oldHost = h.hostOf(folder); oldHost == "" {
+			return refusalFolder
+		}
+		if newHost = want.Host; newHost == "" {
+			newHost = oldHost
+		}
+	} else if want.Host != "" {
+		return refusalEngineFailed
+	}
 	switch {
-	case want.Port == row.Port && next.Memory == old.Memory && next.LogMB == old.LogMB && slices.Equal(next.Env, old.Env):
+	case newHost == oldHost && want.Port == row.Port && next.Memory == old.Memory && next.LogMB == old.LogMB && slices.Equal(next.Env, old.Env):
 		return refusalExists
 	case next.Memory > 1 && on.memoryMB < uint64(t.memoryMB*next.Memory):
 		return refusalSmall
@@ -241,10 +377,18 @@ func (h packageHost) setSettings(ctx context.Context, id string, want appsetting
 	case !on.memoryLimit:
 		return refusalNoMemoryLimit
 	}
-	c := settingsChange{Step: stepRunning, Image: row.Image, OldPort: row.Port, NewPort: want.Port, Old: old, Stopped: row.State != "running"}
-	if len(t.folders) > 0 {
-		if c.Folder = h.dataFolder(ctx, row); c.Folder == "" {
-			return refusalFolder
+	c := settingsChange{Step: stepRunning, Image: row.Image, OldPort: row.Port, NewPort: want.Port, Old: old, Stopped: row.State != "running",
+		Folder: folder, OldHost: oldHost, NewHost: newHost}
+	if len(t.parts) > 0 {
+		var ok bool
+		if c.Parts, ok = h.partImages(ctx, app); !ok {
+			return refusalEngineOutput
+		}
+		// A stopped app has stopped parts; the check needs them.
+		for _, name := range slices.Backward(containerNames(app)[1:]) {
+			if !h.startKept(ctx, name) {
+				return refusalEngineFailed
+			}
 		}
 	}
 	// The way back needs the image; it must be there before anything goes.
@@ -258,14 +402,21 @@ func (h packageHost) setSettings(ctx context.Context, id string, want appsetting
 		return refusalEngineFailed
 	}
 	h.step("starting")
-	if h.keepSettings(app, next) == nil && h.startSettings(ctx, app, c, want.Port) && h.healthy(ctx, want.Port, t.health) {
+	if h.keepSettings(app, next) == nil && h.startSettings(ctx, app, c, want.Port, newHost, next.LogMB, c.NewPort != c.OldPort) && h.healthy(ctx, want.Port, t.health) {
 		return h.endChange(ctx, app, c, want.Port, next.LogMB)
 	}
 	return h.changeBack(ctx, app, c)
 }
 
-// startSettings makes the container with the values that are kept now.
-func (h packageHost) startSettings(ctx context.Context, app string, c settingsChange, port int) bool {
+// startSettings makes the containers with the values that are kept now.
+func (h packageHost) startSettings(ctx context.Context, app string, c settingsChange, port int, host string, logMB int, moved bool) bool {
+	if len(containerTemplates[app].parts) > 0 && moved && !h.remakeParts(ctx, app, c, port, logMB) {
+		return false
+	}
+	// The rule of the store is written once the store runs.
+	if app == "safebucket" && (moved || c.OldHost != c.NewHost) && !h.readdress(ctx, c.Folder, host, port) {
+		return false
+	}
 	return h.startVersion(ctx, app, updateRecord{Port: port, LogMB: defaultLogMB, Folder: c.Folder}, c.Image)
 }
 
@@ -282,9 +433,10 @@ func (h packageHost) endChange(ctx context.Context, app string, c settingsChange
 		return refusalEngineFailed
 	}
 	if c.Stopped {
-		name := "oarfish-" + app
-		if !h.podman(ctx, "stop", name) || !h.startAtBoot(ctx, name, false) {
-			return refusalEngineFailed
+		for _, name := range containerNames(app) {
+			if !h.podman(ctx, "stop", name) || !h.startAtBoot(ctx, name, false) {
+				return refusalEngineFailed
+			}
 		}
 	}
 	return refusalNone
@@ -295,7 +447,7 @@ func (h packageHost) changeBack(ctx context.Context, app string, c settingsChang
 	// The deadline of the change may be what ended it.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), wayBackDeadline)
 	defer cancel()
-	if h.keepSettings(app, c.Old) != nil || !h.startSettings(ctx, app, c, c.OldPort) {
+	if h.keepSettings(app, c.Old) != nil || !h.startSettings(ctx, app, c, c.OldPort, c.OldHost, c.Old.LogMB, c.NewPort != c.OldPort) {
 		return refusalUpdateFailed
 	}
 	if h.endChange(ctx, app, c, c.OldPort, c.Old.LogMB) != refusalNone {
@@ -318,6 +470,10 @@ func (h packageHost) recoverSettings(ctx context.Context) {
 		}
 		if c.Step != stepRunning || !reImageRef.MatchString(c.Image) || !c.Old.valid() ||
 			c.OldPort < firstPort || c.OldPort > lastPort || c.Folder != "" && (m == nil || m[1] != app) {
+			continue
+		}
+		if !appsettings.ValidHost(c.OldHost) || !appsettings.ValidHost(c.NewHost) ||
+			slices.ContainsFunc(containerTemplates[app].parts, func(p partTemplate) bool { return !reImageRef.MatchString(c.Parts[p.name]) }) {
 			continue
 		}
 		h.changeBack(ctx, app, c)

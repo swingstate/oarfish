@@ -701,6 +701,8 @@ export interface AppSettingsChange {
   memory: number;
   log_mb: number;
   env: SettingVar[];
+  /** The address of an app that is set up for one. */
+  host?: string;
 }
 
 /** The settings of an app as they are now. The value of a secret is not sent. */
@@ -713,6 +715,7 @@ export interface AppSettingsView {
   env: { name: string; value?: string; secret?: boolean }[];
   /** Names Oarfish sets itself. */
   locked: string[];
+  host?: string;
 }
 
 /** Reads the settings of an app; it needs the administration mode. */

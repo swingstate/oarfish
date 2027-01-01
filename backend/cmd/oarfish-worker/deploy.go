@@ -532,8 +532,8 @@ func (h packageHost) deploy(ctx context.Context, c deployChoice, on deployHost) 
 	if t.secretAfter != "" {
 		h.keepSecret(ctx, "oarfish-"+c.Template, t.secretAfter, folder, on.uid, on.gid)
 	}
-	// The size of the log is kept for a later change; without parts only.
-	if len(t.parts) == 0 && h.keepSettings(c.Template, keptSettings{Memory: 1, LogMB: c.LogMB}) != nil {
+	// The size of the log is kept for a later change.
+	if h.keepSettings(c.Template, keptSettings{Memory: 1, LogMB: c.LogMB}) != nil {
 		return refusalEngineFailed
 	}
 	h.keepStartedApps()

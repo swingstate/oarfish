@@ -22,23 +22,32 @@
   let port = $state<number | null>(first.port);
   let memory = $state(first.memory);
   let log = $state(first.log_mb);
+  let host = $state(first.host ?? '');
   let text = $state(envText(first.env));
   let auth = $state<ReturnType<typeof AdminField>>();
 
   const portOk = $derived(typeof port === 'number' && Number.isInteger(port) && port >= 8080 && port <= 8099);
+  // The same form the root side takes: a name or an IPv4 address.
+  const hostOk = $derived(!view.host || /^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$/.test(host.trim()));
   const parsed = $derived(parseEnv(text, view));
   const problem = $derived('problem' in parsed ? parsed.problem : null);
   const problemKeys = { line: 'appsEnvLine', twice: 'appsEnvTwice', locked: 'appsEnvLocked', long: 'appsEnvLong' } as const;
-  const changed = $derived(port !== view.port || memory !== view.memory || log !== view.log_mb || text.trim() !== envText(view.env).trim());
+  const changed = $derived(port !== view.port || memory !== view.memory || log !== view.log_mb || host.trim() !== (view.host ?? '') || text.trim() !== envText(view.env).trim());
 
   async function save(): Promise<void> {
-    if (!portOk || !changed || 'problem' in parsed || (await auth?.confirm()) === false) return;
-    onsave({ port: port as number, memory, log_mb: log, env: parsed.env });
+    if (!portOk || !hostOk || !changed || 'problem' in parsed || (await auth?.confirm()) === false) return;
+    onsave({ port: port as number, memory, log_mb: log, env: parsed.env, ...(view.host ? { host: host.trim() } : {}) });
   }
 </script>
 
 <Dialog {id} title={fmt('appsSettingsOf', { name })} {busy} {onclose} medium>
   <div class="rows">
+    {#if view.host}
+      <label class="row">
+        <span><span class="head">{t.appsSettingsHost}</span><span class="hint">{fmt('appsSettingsHostHint', { name })}</span></span>
+        <input type="text" bind:value={host} disabled={busy} spellcheck="false" autocapitalize="off" aria-invalid={hostOk ? undefined : 'true'} data-testid="apps-set-host" />
+      </label>
+    {/if}
     <label class="row">
       <span><span class="head">{t.appsPort}</span><span class="hint">{t.appsSettingsPortHint}</span></span>
       <input type="number" min="8080" max="8099" bind:value={port} disabled={busy} aria-invalid={portOk ? undefined : 'true'} data-testid="apps-set-port" />
@@ -70,7 +79,7 @@
   <AdminField bind:this={auth} />
   <div class="buttons">
     <button type="button" disabled={busy} onclick={onclose}>{t.plgCancel}</button>
-    <button type="button" class="primary" disabled={busy || !changed || !portOk || !!problem} onclick={() => void save()} data-testid="apps-set-save">{t.appsSettingsSave}</button>
+    <button type="button" class="primary" disabled={busy || !changed || !portOk || !hostOk || !!problem} onclick={() => void save()} data-testid="apps-set-save">{t.appsSettingsSave}</button>
   </div>
 </Dialog>
 

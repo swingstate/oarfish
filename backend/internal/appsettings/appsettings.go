@@ -43,7 +43,15 @@ type Settings struct {
 	Memory int   `json:"memory"`
 	LogMB  int   `json:"log_mb"`
 	Env    []Var `json:"env,omitempty"`
+	// Host: the address of an app that was set up for one (SafeBucket).
+	Host string `json:"host,omitempty"`
 }
+
+// reHost is a host name or an IPv4 address.
+var reHost = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$`)
+
+// ValidHost: "" or a name or address without a scheme, a port or a path.
+func ValidHost(s string) bool { return s == "" || reHost.MatchString(s) }
 
 var reName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,127}$`)
 
@@ -73,7 +81,7 @@ func ValidVars(env []Var) bool {
 // Valid: every value is one of its list or of the fixed form.
 func (s Settings) Valid() bool {
 	if s.Port < FirstPort || s.Port > LastPort || !slices.Contains(Memory, s.Memory) ||
-		!slices.Contains(LogMB, s.LogMB) || !ValidVars(s.Env) {
+		!slices.Contains(LogMB, s.LogMB) || !ValidVars(s.Env) || !ValidHost(s.Host) {
 		return false
 	}
 	b, err := json.Marshal(s)
@@ -102,6 +110,8 @@ type View struct {
 	Env        []ViewVar `json:"env"`
 	// Locked are the names Oarfish sets itself.
 	Locked []string `json:"locked"`
+	// Host is the address the app is set up for, where it has one.
+	Host string `json:"host,omitempty"`
 }
 
 // ViewVar is one variable as shown; the value of a secret one stays empty.
@@ -114,7 +124,7 @@ type ViewVar struct {
 // Valid bounds what an answer of a worker may hold.
 func (v *View) Valid() bool {
 	if v == nil || v.Port < FirstPort || v.Port > LastPort || !slices.Contains(Memory, v.Memory) || !slices.Contains(LogMB, v.LogMB) ||
-		v.MemoryMB < 1 || v.MemoryMB > 1<<20 || v.HardwareMB < 0 || v.HardwareMB > 1<<30 || len(v.Env) > maxEnv || len(v.Locked) > maxEnv {
+		v.MemoryMB < 1 || v.MemoryMB > 1<<20 || v.HardwareMB < 0 || v.HardwareMB > 1<<30 || len(v.Env) > maxEnv || len(v.Locked) > maxEnv || !ValidHost(v.Host) {
 		return false
 	}
 	return !slices.ContainsFunc(v.Env, func(e ViewVar) bool {
