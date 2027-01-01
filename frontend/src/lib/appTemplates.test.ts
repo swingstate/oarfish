@@ -26,6 +26,7 @@ it('says the same as the app list and the worker about images, memory and ports'
     'safebucket-store': [own('Safebucket')],
     'paperless-parts': [redis],
     'librechat-parts': [own('LibreChat')],
+    'affine-parts': [redis, [db('docker.io/pgvector/'), 1024]],
     'immich-parts': [redis, [db('docker.io/tensorchord/'), 1024]],
   };
   const worker = Object.fromEntries(

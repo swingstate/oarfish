@@ -174,7 +174,10 @@ func (c deployChoice) validParts(m map[string]json.RawMessage) bool {
 		}
 		n += 2
 	}
-	if c.Template == "librechat" {
+	if c.Template == "affine" && len(c.Password) > 32 {
+		return false
+	}
+	if c.Template == "librechat" || c.Template == "affine" {
 		if !reAppUser.MatchString(c.User) || !reAppEmail.MatchString(c.Email) || !reAppPassword.MatchString(c.Password) {
 			return false
 		}
