@@ -13,7 +13,7 @@ import (
 func TestHistorySwitch(t *testing.T) {
 	r := newRig(t)
 	r.Sync(context.Background())
-	file := filepath.Join(r.dir, historyFileName)
+	file := filepath.Join(r.dir, historyFolder, historyFileName)
 	step := func(n int) {
 		for range n {
 			r.clock.Advance(5 * time.Minute)

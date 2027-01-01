@@ -253,7 +253,7 @@ func decodeCapabilities(raw json.RawMessage) ([]string, bool) {
 // this table and the member sets equal.
 func capabilityOf(r request) string {
 	switch {
-	case r.Op == opOSCheck:
+	case r.Op == opOSCheck || isMonitorOp(r.Op):
 		return "system.read"
 	case isServiceOp(r.Op):
 		return "service.control:" + r.Unit

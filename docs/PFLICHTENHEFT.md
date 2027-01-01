@@ -2,7 +2,7 @@
 
 **GUI-first Management Platform for ARM SBCs and Embedded Linux**
 
-- Dokumentversion: 0.4.46
+- Dokumentversion: 0.4.47
 - Status: Normative Baseline, Umsetzung läuft (Gates G0 bis G7 abgenommen; Reihenfolge der weiteren Arbeit nach D-C101, D-C120 und D-C122 in `docs/ROADMAP.md`)
 - Stand: 1. Januar 2027
 - Zielrelease: Oarfish MVP 0.1
@@ -705,6 +705,7 @@ Backup ist ein First-Party-Plugin (D-C146): Wer es nicht braucht, lässt es aus,
 | ORB-MON-019 | Die Seite zeigt drei Bereiche: Hardware, Speicher, Updates und Software. Der Speicher ist nach Laufwerk oder RAID gegliedert, je mit den Ordnern darauf; ein volles oder fehlerhaftes Laufwerk nennt die betroffenen Ordner, und die SMART-Werte sind je Laufwerk einsehbar. Auf einem Bildschirm mit 1440 × 900 sind alle ohne Scrollen sichtbar, nebeneinander stehende Karten schließen bündig ab, auf dem Telefon stehen die Bereiche untereinander. Diagramme nutzen die Schwellen aus `alerts.go`, brauchen keine neue Abhängigkeit und tragen keine Bedeutung allein durch Farbe. | MUSS | Screenshots hell und dunkel, Desktop und Telefon; Größenbudgets eingehalten. |
 | ORB-MON-020 | Arbeitsspeicher und Prozessor werden je Plugin gezeigt, auf der Karte des Plugins und in Aktivität, der Verlauf mit dem Schalter aus ORB-MON-017: Container als Summe seiner App-Container (je App aufklappbar), Tailscale als sein Dienst, Plugins im Oarfish-Dienst als „Teil von Oarfish“ ohne Zahl. Schätzungen sind als solche gekennzeichnet; Unlesbares ist „nicht vorhanden“, nie null (D-C199). | MUSS | Szenario-Tests je Fall; keine Zahl für ein nicht einzeln messbares Plugin. |
 | ORB-MON-021 | Die Warnschwellen für CPU-Temperatur und Speicherplatz (je Hinweis und kritisch) sind in den Einstellungen des Monitorings einstellbar, in festen Grenzen (40 bis 90 °C, 50 bis 99 %, kritisch über Hinweis). Standard sind die Werte von `alerts.go`. Ist das Plugin aus, gilt der Standard (D-C203). | MUSS | Hinweise im Dashboard, Diagramm und Balken nutzen die gesetzten Werte; Werte außerhalb der Grenzen werden abgelehnt. |
+| ORB-MON-022 | Der Speicherort des Verlaufs wird in den Einstellungen des Monitorings genannt und ist wählbar: Standard ist der Ordner `oarfish-monitoring` auf dem Systemlaufwerk; ein von Oarfish eingebundenes Laufwerk mit wählbarem Ordnernamen bekommt einmal am Tag eine Kopie, nur mit Admin-Modus wählbar und nur, solange das Plugin an ist (ADR 0031 M13). |
 
 ## 7. UX- und Interaktionsanforderungen
 
@@ -1443,3 +1444,4 @@ Das erste physische Rockchip-Testgerät ist keine offene MVP-Entscheidung. Es wi
 | 0.4.44 | 1. Januar 2027 | Überwachung M2: ORB-MON-003 geändert (ein anstehender Befund mit neuem Messwert löst kein sofortiges Schreiben mehr aus); Kopfzeile: Dokumentversion. Umsetzung im Pull Request der Stufe M2, nicht auf einem Gerät verifiziert. |
 | 0.4.45 | 1. Januar 2027 | Überwachung heißt Monitoring und ist ein Bereich der Seite Aktivität (D-C202): ORB-MON-008 und ORB-MON-019 geändert; Kopfzeile: Dokumentversion. Nicht auf einem Gerät verifiziert. |
 | 0.4.46 | 1. Januar 2027 | Einstellbare Warnschwellen (D-C203): neu ORB-MON-021; Kopfzeile: Dokumentversion. Nicht auf einem Gerät verifiziert. |
+| 0.4.47 | 1. Januar 2027 | Speicherort des Verlaufs wählbar (D-C204): neu ORB-MON-022; Kopfzeile: Dokumentversion. Nicht auf einem Gerät verifiziert. |

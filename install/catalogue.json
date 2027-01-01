@@ -1,5 +1,5 @@
 {
-  "catalogue_version": 39,
+  "catalogue_version": 40,
   "operations": [
     {
       "name": "worker.probe",
@@ -761,6 +761,20 @@
       "name": "apps.list_accept",
       "version": 1,
       "class": "apps-list",
+      "risk": "L",
+      "proof": "session"
+    },
+    {
+      "name": "monitor.place_set",
+      "version": 1,
+      "class": "monitor",
+      "risk": "M",
+      "proof": "admin"
+    },
+    {
+      "name": "monitor.history_store",
+      "version": 1,
+      "class": "monitor",
       "risk": "L",
       "proof": "session"
     },

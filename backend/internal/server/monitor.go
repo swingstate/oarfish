@@ -20,6 +20,7 @@ type MonitorSource interface {
 	SetHistory(ctx context.Context, on bool) error
 	SetSettings(ctx context.Context, settings []monitor.JobSetting) error
 	SetLimits(ctx context.Context, limits metrics.Thresholds) error
+	SetPlace(ctx context.Context, place monitor.Place, grant string) error
 	RunNow(ctx context.Context, id monitor.JobID) error
 }
 
@@ -132,11 +133,13 @@ func (a *monitorAPI) setSettings(w http.ResponseWriter, r *http.Request, s *auth
 		History *bool `json:"history"`
 		// Limits: the warning limits; absent leaves them.
 		Limits *metrics.Thresholds `json:"limits"`
+		// Place: where the history is kept; absent leaves it.
+		Place *monitor.Place `json:"place"`
 	}
 	if !decodePluginBody(w, r, &body, 4<<10) {
 		return
 	}
-	if len(body.Jobs) == 0 && body.History == nil && body.Limits == nil || body.Limits != nil && !body.Limits.Valid() || len(body.Jobs) > len(monitor.JobIDs()) {
+	if len(body.Jobs) == 0 && body.History == nil && body.Limits == nil && body.Place == nil || body.Place != nil && !body.Place.Valid() || body.Limits != nil && !body.Limits.Valid() || len(body.Jobs) > len(monitor.JobIDs()) {
 		writeError(w, r, http.StatusBadRequest, errInvalidRequest)
 		return
 	}
@@ -147,12 +150,20 @@ func (a *monitorAPI) setSettings(w http.ResponseWriter, r *http.Request, s *auth
 		writeError(w, r, http.StatusServiceUnavailable, errAdminUnavailable)
 		return
 	}
-	if _, open := a.cfg.admin.Grant(s); !open {
+	grant, open := a.cfg.admin.Grant(s)
+	if !open {
 		record(audit.AdminRequired)
 		writeError(w, r, http.StatusForbidden, errAdminRequired)
 		return
 	}
-	err := a.m.SetSettings(r.Context(), body.Jobs)
+	// The place first: when it is refused, nothing else changes.
+	var err error
+	if body.Place != nil {
+		err = a.m.SetPlace(r.Context(), *body.Place, grant)
+	}
+	if err == nil {
+		err = a.m.SetSettings(r.Context(), body.Jobs)
+	}
 	if err == nil && body.History != nil {
 		err = a.m.SetHistory(r.Context(), *body.History)
 	}
@@ -166,6 +177,12 @@ func (a *monitorAPI) setSettings(w http.ResponseWriter, r *http.Request, s *auth
 	case errors.Is(err, monitor.ErrUnknownJob), errors.Is(err, monitor.ErrIntervalNotOffered):
 		record(audit.Failed)
 		writeError(w, r, http.StatusBadRequest, errInvalidRequest)
+	case errors.Is(err, monitor.ErrPlaceUnusable):
+		record(audit.Failed)
+		writeError(w, r, http.StatusConflict, apiError{Code: "place_unusable", Message: "The drive cannot be used.", Recovery: "Choose another drive."})
+	case errors.Is(err, monitor.ErrPlaceTaken):
+		record(audit.Failed)
+		writeError(w, r, http.StatusConflict, apiError{Code: "place_taken", Message: "This folder is already in use.", Recovery: "Choose another folder name."})
 	case errors.Is(err, monitor.ErrPluginOff):
 		record(audit.Failed)
 		writeError(w, r, http.StatusConflict, errMonitorOff)

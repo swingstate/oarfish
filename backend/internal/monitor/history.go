@@ -21,6 +21,9 @@ import (
 )
 
 const (
+	// historyFolder is the folder of the history, in the folder of the service
+	// and, by default, on a drive.
+	historyFolder   = "oarfish-monitoring"
 	historyFileName = "monitor-history.json"
 	maxHistoryBytes = 64 << 10
 	historyDays     = 30
@@ -224,7 +227,7 @@ func (s *Service) recordLocked(now time.Time, checks map[CheckID]checkState) {
 	if !s.st.History || !s.cfg.ClockSet(now) {
 		return
 	}
-	s.hist.load(s.cfg.Dir)
+	s.loadHistoryLocked()
 	write := s.hist.roll(now)
 	values := readings(checks)
 	for _, series := range keys(values) {
@@ -240,13 +243,18 @@ func (s *Service) writeHistoryLocked() {
 	if err != nil || len(data) > maxHistoryBytes {
 		return
 	}
-	_ = s.cfg.WriteFile(filepath.Join(s.cfg.Dir, historyFileName), append(data, '\n'))
+	if s.writeHistoryFile(append(data, '\n')) == nil {
+		s.storeLocked()
+	}
 }
 
 // dropHistoryLocked forgets what was stored (the switch is off).
 func (s *Service) dropHistoryLocked() {
 	s.hist = history{}
+	_ = os.Remove(filepath.Join(s.historyDir(), historyFileName))
 	_ = os.Remove(filepath.Join(s.cfg.Dir, historyFileName))
+	// The copy on a drive goes with it.
+	s.storeLocked()
 }
 
 // stopHistoryLocked writes the running day at an orderly stop.
@@ -300,7 +308,7 @@ func (s *Service) History() HistoryData {
 	if !s.st.History {
 		return out
 	}
-	s.hist.load(s.cfg.Dir)
+	s.loadHistoryLocked()
 	now := s.cfg.Clock.Now()
 	from := now.Add(-24 * time.Hour)
 	for series, list := range s.hist.recent {

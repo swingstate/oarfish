@@ -101,6 +101,11 @@ var opKeys = map[string][]string{
 
 	// The updates of the operating system (ADR 0014, class os).
 	opOSState: {"v", "op", "correlation_id"},
+
+	// The history of the plugin monitor on a drive (ADR 0031 M13). The place
+	// is a name of a drive and a folder, never a path; storing brings nothing.
+	opMonitorPlaceSet:     {"v", "op", "correlation_id", "grant", "drive", "folder"},
+	opMonitorHistoryStore: {"v", "op", "correlation_id"},
 	// os.check installs nothing and needs no grant; it exists for the plugin
 	// monitor, which the broker checks itself (ADR 0031 M6).
 	opOSCheck:   {"v", "op", "correlation_id"},
@@ -367,6 +372,9 @@ type request struct {
 	BaseMTime    int
 	Expect       int
 	TrashPercent int
+	// Drive and Folder: monitor.place_set. Drive "" is the system drive.
+	Drive  string
+	Folder string
 	// Name: system.hostname_set, and the operations of storage that mount.
 	Name string
 	// The operations of storage: the id of a volume or an array, the ids of
@@ -596,7 +604,7 @@ func decodeRequest(line []byte) (request, error) {
 	for _, f := range []struct {
 		key string
 		dst *string
-	}{{"root", &r.Root}, {"path", &r.Path}, {"after", &r.After}, {"dest_root", &r.DestRoot}, {"dest_path", &r.DestPath}, {"new_name", &r.NewName}, {"target", &r.Target}} {
+	}{{"root", &r.Root}, {"path", &r.Path}, {"after", &r.After}, {"dest_root", &r.DestRoot}, {"dest_path", &r.DestPath}, {"new_name", &r.NewName}, {"target", &r.Target}, {"drive", &r.Drive}, {"folder", &r.Folder}} {
 		if raw, has := m[f.key]; has {
 			var s *string
 			if json.Unmarshal(raw, &s) != nil || s == nil {
@@ -761,7 +769,7 @@ func requestMembers(line []byte) (map[string]json.RawMessage, error) {
 		case "v", "op", "unit", "correlation_id", "grant", "password", "new_password",
 			"plugin", "capabilities", "action", "preflight", "plan", "operation",
 			"root", "path", "after", "hidden", "name",
-			"names", "new_name", "dest_root", "dest_path", "replace", "permanent", "expect", "trash_percent", "size", "target", "mode", "recursive", "base_size", "base_mtime",
+			"drive", "folder", "names", "new_name", "dest_root", "dest_path", "replace", "permanent", "expect", "trash_percent", "size", "target", "mode", "recursive", "base_size", "base_mtime",
 			"id", "drives", "fs", "level", "tool", "erase", "engine", "container", "image", "deploy",
 			"kind", "host", "share", "user", "key", "fingerprint", "revision", "minutes", "group",
 			"since", "priority", "before", "lines", "ssh_password", "interface", "servers", "address", "router", "network_state", "wifi_name", "wifi_password", "wifi_id", "auto":
@@ -922,6 +930,8 @@ const (
 	codeShareToolMissing code = "share_tool_missing"
 	codeShareUnknown     code = "share_unknown"
 	codeShareFailed      code = "share_failed"
+	codePlaceUnusable    code = "place_unusable"
+	codePlaceTaken       code = "place_taken"
 	// The user of the hardware (ADR 0021).
 	codeAccountName       code = "account_name_invalid"
 	codeAccountTaken      code = "account_name_taken"
@@ -984,6 +994,7 @@ var allCodes = []code{
 	codeHostnameInvalid, codeHostnamePending, codeHostnameUnsupported, codeHostnameFailed,
 	codeDriveUnknown, codeDriveChanged, codeDriveSystem, codeDriveBusy, codeDriveNotEmpty, codeDriveTooSmall, codeNameInvalid, codeNameTaken, codeFilesystemUnsupported, codeVolumeInUse, codeArrayUnsupported, codeArrayTooSmall, codeStorageFailed,
 	codeShareHost, codeShareUnreachable, codeShareMountFailed, codeShareToolMissing, codeShareUnknown, codeShareFailed,
+	codePlaceUnusable, codePlaceTaken,
 	codeAccountName, codeAccountTaken, codeAccountUnknown, codeAccountLinked, codeAccountNotLinked, codeAccountCreate, codeAccountHome,
 	codeAccountKey, codeAccountKeyWeak, codeAccountChanged, codeAccountFull, codeAccountKeyUnknown, codeAccountSSH, codeAccountFailed, codePasswordRequired,
 	codeSSHNotInstalled, codeSSHConfig, codeSSHOverridden, codeSSHNoKey, codeSSHFailed,

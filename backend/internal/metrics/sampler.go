@@ -216,8 +216,8 @@ func (s *Sampler) alertContext() AlertContext {
 
 func (s *Sampler) publish(gen uint64, snap Snapshot) {
 	ac := s.alertContext()
-		snap.StorageLimits = ac.storageLimits()
-		alerts := Evaluate(snap, ac)
+	snap.StorageLimits = ac.storageLimits()
+	alerts := Evaluate(snap, ac)
 
 	s.mu.Lock()
 	defer s.mu.Unlock()

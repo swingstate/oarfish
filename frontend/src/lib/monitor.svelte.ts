@@ -30,6 +30,13 @@ export interface MonitorPageData {
   history?: boolean;
   /** The warning limits in force. */
   limits?: MonitorLimits;
+  /** Where the history is kept; drive "" is the system drive. */
+  place?: MonitorPlace;
+}
+
+export interface MonitorPlace {
+  drive: string;
+  folder: string;
 }
 
 export interface MonitorLimits {
@@ -109,8 +116,8 @@ export function runMonitorCheck(job: string, fetchFn: typeof fetch = fetch): Pro
 }
 
 /** Saves the settings of the dialog; the administration mode is asked by the caller. */
-export function saveMonitorSettings(jobs: { id: string; on: boolean; every_min: number }[], history?: boolean, limits?: MonitorLimits, fetchFn: typeof fetch = fetch): Promise<SendResult> {
-  return postJSON('/api/v1/monitor/settings', { jobs, ...(history === undefined ? {} : { history }), ...(limits === undefined ? {} : { limits }) }, fetchFn);
+export function saveMonitorSettings(jobs: { id: string; on: boolean; every_min: number }[], history?: boolean, limits?: MonitorLimits, place?: MonitorPlace, fetchFn: typeof fetch = fetch): Promise<SendResult> {
+  return postJSON('/api/v1/monitor/settings', { jobs, ...(history === undefined ? {} : { history }), ...(limits === undefined ? {} : { limits }), ...(place === undefined ? {} : { place }) }, fetchFn);
 }
 
 /** The interval of a job in words, from the closed list of the job. */

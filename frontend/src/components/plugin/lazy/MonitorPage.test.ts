@@ -108,6 +108,27 @@ test('the warning limits are set in the dialog and wrong ones are not sent', asy
   expect(JSON.parse(String(call?.[1]?.body)).limits).toEqual({ temp_relevant: 65, temp_critical: 80, storage_relevant: 85, storage_critical: 95 });
 });
 
+test('the history is kept on the system drive, or in a named folder of another drive', async () => {
+  serve('monitor-finding');
+  render(MonitorPage, { plugin });
+  await vi.waitFor(() => expect(screen.getByText('Temperatur')).toBeTruthy());
+  (screen.getByText('Einstellungen') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(screen.getByText('Gespeichert in /var/lib/oarfish/oarfish-monitoring.')).toBeTruthy());
+  const select = screen.getByTestId('mon-place') as HTMLSelectElement;
+  await vi.waitFor(() => expect(select.options.length).toBeGreaterThan(1));
+  const drive = select.options[1].value;
+  await fireEvent.change(select, { target: { value: drive } });
+  expect((screen.getByTestId('mon-folder') as HTMLInputElement).value).toBe('oarfish-monitoring');
+  await fireEvent.input(screen.getByTestId('mon-folder'), { target: { value: '../x' } });
+  expect((screen.getByText('Speichern') as HTMLButtonElement).disabled).toBe(true);
+  await fireEvent.input(screen.getByTestId('mon-folder'), { target: { value: 'verlauf' } });
+  (screen.getByText('Speichern') as HTMLButtonElement).click();
+  await vi.waitFor(() => {
+    const sent = vi.mocked(fetch).mock.calls.find(([u]) => String(u).includes('/api/v1/monitor/settings'));
+    expect(JSON.parse(String(sent?.[1]?.body)).place).toEqual({ drive, folder: 'verlauf' });
+  });
+});
+
 test('without a history there is no range and no chart, and the page says how to switch it on', async () => {
   serve('monitor-never');
   render(MonitorPage, { plugin });

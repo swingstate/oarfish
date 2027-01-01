@@ -980,6 +980,14 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `monHistoryOff` | Der Verlauf ist aus. Sie können ihn in den Einstellungen einschalten. | The history is off. You can switch it on in the settings. |
 | `monHistorySwitch` | Verlauf aufzeichnen | Record a history |
 | `monHistoryHelp` | 24 Stunden im Arbeitsspeicher, 30 Tage mit einem Wert je Tag. Ausschalten löscht den Verlauf. | 24 hours in memory, 30 days with one value a day. Switching off deletes the history. |
+| `monPlace` | Speicherort | Storage location |
+| `monPlaceSystem` | Systemlaufwerk | System drive |
+| `monPlaceFolder` | Ordnername | Folder name |
+| `monPlacePath` | Gespeichert in {path}. | Saved in {path}. |
+| `monPlaceCopy` | Er wird einmal am Tag dorthin geschrieben, eine Kopie bleibt auf dem Systemlaufwerk. | It is written there once a day; a copy stays on the system drive. |
+| `monPlaceInvalid` | Erlaubt sind Buchstaben, Ziffern, Punkt, Bindestrich und Unterstrich; am Anfang ein Buchstabe oder eine Ziffer. | Letters, digits, dot, hyphen and underscore; start with a letter or a digit. |
+| `monPlaceUnusable` | Dieses Laufwerk kann nicht genutzt werden. | This drive cannot be used. |
+| `monPlaceTaken` | Dort gibt es schon einen Ordner mit diesem Namen. Wählen Sie einen anderen Namen. | A folder of this name is already there. Choose another name. |
 | `monFullIn` | bei diesem Tempo in etwa {n} Tagen voll | at this rate full in about {n} days |
 | `monVersionThere` | Version {version} ist da | Version {version} is available |
 | `monCountWaiting` | Warten: {count} | Waiting: {count} |

@@ -96,6 +96,8 @@ func (b *broker) respond(c Caller, line []byte) []byte {
 		a = b.packageOp(c, req) // writes its own lines of the record
 	case req.Op == opOperationStatus:
 		a = b.operationStatus(c, req)
+	case isMonitorOp(req.Op):
+		a = b.monitorPlaceOp(c, req) // writes its own lines of the record
 	case req.Op == opOSState:
 		a = b.osStateOp(c, req)
 	case isOSOp(req.Op):

@@ -41,7 +41,7 @@ const (
 	// The numbers of the catalogue of the broker that this program belongs to,
 	// and its own. The broker's test compares catalogueVersion with the
 	// broker's constant.
-	catalogueVersion = 39
+	catalogueVersion = 40
 	workerVersion    = "worker-34"
 
 	stateDir   = "/var/lib/oarfish-broker"
@@ -78,10 +78,10 @@ const (
 
 // members are the names a request file may carry.
 var members = []string{"v", "op", "class", "correlation_id", "action", "preflight", "managed", "plan", "shields", "engine", "container", "image", "deploy",
-	"root", "path", "after", "hidden", "name", "storage", "change", "share", "shares", "account", "group", "journal", "lines", "ssh", "network"}
+	"root", "path", "after", "hidden", "name", "storage", "change", "share", "shares", "account", "group", "journal", "lines", "ssh", "network", "monitor"}
 
 var classes = []string{"packages", "hostread", "netread", "tailscale", classFiles, classTransfer, classFilesWrite, classHostname, classContainers, classContainersRoot, classContainersDeploy, classContainersSizes, classContainersOwn,
-	classStorageRead, classStorageHealth, classStorage, classStorageTools, classShares, classAccounts, classAccountKeys, classBackup, classJournal, classAppsList, classOS, classSSH, classSSHInstall, classNetwork, classNetworkRevert, classNetworkRadio}
+	classStorageRead, classStorageHealth, classStorage, classStorageTools, classShares, classAccounts, classAccountKeys, classBackup, classJournal, classAppsList, classOS, classMonitor, classSSH, classSSHInstall, classNetwork, classNetworkRevert, classNetworkRadio}
 
 // operations is the worker's side of the catalogue: the operations it carries
 // and the class of each.
@@ -109,8 +109,9 @@ var operations = map[string]string{opBackupCreate: classBackup, opJournalRead: c
 	opSharesAdd: classShares, opSharesRemove: classShares, opSharesMount: classShares, opSharesUnmount: classShares,
 	opAccountUsers: classAccountKeys, opAccountLink: classAccountKeys, opAccountCreate: classAccounts,
 	opAccountKeys: classAccountKeys, opAccountKeyAdd: classAccountKeys, opAccountKeyRemove: classAccountKeys,
-	opAppsListAccept: classAppsList,
-	opOSCheck:        classOS, opOSRefresh: classOS, opOSApply: classOS, opOSRepair: classOS,
+	opAppsListAccept:  classAppsList,
+	opMonitorPlaceSet: classMonitor, opMonitorHistoryStore: classMonitor,
+	opOSCheck: classOS, opOSRefresh: classOS, opOSApply: classOS, opOSRepair: classOS,
 	// The containers: by the engine of the request, one of two classes.
 	opContainersList: classContainers, opContainersSizes: classContainersSizes, opContainersOwnCheck: classContainersSizes,
 	opContainersImages: classContainers, opContainersImageRemove: classContainers, opContainersStart: classContainers, opContainersStop: classContainers,
@@ -252,6 +253,9 @@ func run(args []string, dir, marker string, ts vendor, pkg packageHost, now func
 	case opOSCheck, opOSRefresh, opOSApply, opOSRepair:
 		pkg.phase = phaseWriter(filepath.Join(dir, resultsOut), req.CorrelationID)
 		runOS(osHost{packageHost: pkg, dir: dir, now: now}, req, &res)
+	case opMonitorPlaceSet, opMonitorHistoryStore:
+		refusal := monitorStore{h: pkg, source: monitorSource}.run(req.Op, *req.Monitor)
+		res.Refusal = &refusal
 	case opAppsListAccept:
 		refusal := appListFrom(dir).accept()
 		res.Refusal = &refusal
@@ -396,6 +400,7 @@ type request struct {
 	Plan          string `json:"plan,omitempty"`
 	// Group: os.apply, which also has Plan.
 	Group   string       `json:"group,omitempty"`
+	Monitor *monitorWork `json:"monitor,omitempty"`
 	Journal *journalWork `json:"journal"`
 	// Engine: the engine operations; the one engine of the MVP.
 	Engine string `json:"engine,omitempty"`
@@ -553,6 +558,8 @@ func readRequest(path, cid string) (request, time.Time, error) {
 	withPath := r.Op == opFilesList || r.Op == opFilesView || r.Op == opFilesRead || isFilesWrite(r.Op)
 	named := r.Op == opHostnameSet || r.Op == opHostnameRevert
 	switch {
+	case (r.Monitor != nil) != (r.Op == opMonitorPlaceSet || r.Op == opMonitorHistoryStore), r.Monitor != nil && !r.Monitor.valid(r.Op):
+		return request{}, time.Time{}, errNoRequest
 	case (r.Share != nil) != strings.HasPrefix(r.Op, "shares."), r.Share != nil && !r.Share.valid():
 		return request{}, time.Time{}, errNoRequest
 	case (r.Network != nil) != isNetworkOp(r.Op), r.Network != nil && !r.Network.valid(r.Op):
