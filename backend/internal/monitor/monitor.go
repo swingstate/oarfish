@@ -33,6 +33,13 @@ type Config struct {
 	Health  HealthReader
 	Release ReleaseChecker
 	AppList AppListChecker
+	// System and Apps are the sources of the jobs of stage M2, both the root
+	// service.
+	System SystemBroker
+	Apps   AppsBroker
+	// DriveWarnings is the last reading of the drives that anybody made (the
+	// page Speicher too): the drives that warn, and when it was read.
+	DriveWarnings func() ([]string, time.Time)
 	// ContainersOn says whether the containers plugin is active; the app list
 	// job has no source without it.
 	ContainersOn func(ctx context.Context) bool
@@ -85,6 +92,11 @@ type Service struct {
 	// that changed only times or good values is written at most once an hour
 	// (ORB-MON-003, SD card).
 	lastWriteAt time.Time
+	// osStarted is when the job of the system started a look that is not read
+	// yet; restarts is the restart count of each app at its last reading. Both
+	// are kept in memory only.
+	osStarted time.Time
+	restarts  map[string]int
 	// retryTimer is the retry of Sync while the registry was never read.
 	retryTimer clock.Timer
 	// manualAt is the last manual run per job, for the rate limit.
@@ -255,6 +267,9 @@ func (s *Service) Findings() []metrics.Alert {
 			if f.ID == "update_available" && !newerVersion(findingVersion(f), running) {
 				continue
 			}
+			if s.supersededDrive(f) {
+				continue
+			}
 			out = append(out, f)
 		}
 	}
@@ -320,6 +335,8 @@ func (s *Service) Page() PageData {
 			} else if c == CheckRelease && state == StateFinding && !newerVersion(paramVersion(cs.Params), running) {
 				// The stored version was installed meanwhile: the row is not a
 				// finding any more (corrected 2027-01-01).
+				state = StateOK
+			} else if c == CheckDriveHealth && state == StateFinding && s.drivesFineSince(js.Findings) {
 				state = StateOK
 			}
 			jv.Checks = append(jv.Checks, CheckView{ID: c, State: state, At: cs.At, Params: cs.Params})
@@ -469,6 +486,9 @@ func (s *Service) runJob(ctx context.Context, d jobDef, now time.Time) {
 			}
 		}
 		next := now.Add(every + s.jitter(every))
+		if out.retry > 0 && out.retry < every {
+			next = now.Add(out.retry)
+		}
 		js.NextRun = &next
 		s.saveLocked(!bytes.Equal(before, significantState(js)) || every >= time.Hour)
 		return

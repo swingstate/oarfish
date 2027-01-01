@@ -41,7 +41,7 @@ const (
 	// The numbers of the catalogue of the broker that this program belongs to,
 	// and its own. The broker's test compares catalogueVersion with the
 	// broker's constant.
-	catalogueVersion = 37
+	catalogueVersion = 38
 	workerVersion    = "worker-34"
 
 	stateDir   = "/var/lib/oarfish-broker"
@@ -110,9 +110,9 @@ var operations = map[string]string{opBackupCreate: classBackup, opJournalRead: c
 	opAccountUsers: classAccountKeys, opAccountLink: classAccountKeys, opAccountCreate: classAccounts,
 	opAccountKeys: classAccountKeys, opAccountKeyAdd: classAccountKeys, opAccountKeyRemove: classAccountKeys,
 	opAppsListAccept: classAppsList,
-	opOSRefresh:      classOS, opOSApply: classOS, opOSRepair: classOS,
+	opOSCheck:        classOS, opOSRefresh: classOS, opOSApply: classOS, opOSRepair: classOS,
 	// The containers: by the engine of the request, one of two classes.
-	opContainersList: classContainers, opContainersSizes: classContainersSizes,
+	opContainersList: classContainers, opContainersSizes: classContainersSizes, opContainersOwnCheck: classContainersSizes,
 	opContainersImages: classContainers, opContainersImageRemove: classContainers, opContainersStart: classContainers, opContainersStop: classContainers,
 	opContainersRestart: classContainers, opContainersUse: classContainersRoot,
 	opContainersInspect: classContainers, opContainersLogs: classContainers, opContainersRecover: classContainersDeploy,
@@ -157,7 +157,7 @@ func run(args []string, dir, marker string, ts vendor, pkg packageHost, now func
 			want = classNetworkRevert
 		}
 	}
-	if isContainersOp(req.Op) && req.Op != opContainersDeploy && !isUpdateOp(req.Op) && req.Op != opContainersSizes && req.Op != opContainersRecover && req.Op != opOwnCreate && !isOwnStream(req.Op) {
+	if isContainersOp(req.Op) && req.Op != opContainersDeploy && !isUpdateOp(req.Op) && req.Op != opContainersSizes && req.Op != opContainersOwnCheck && req.Op != opContainersRecover && req.Op != opOwnCreate && !isOwnStream(req.Op) {
 		want = containersClass(req.Engine)
 	}
 	if want != class {
@@ -236,7 +236,7 @@ func run(args []string, dir, marker string, ts vendor, pkg packageHost, now func
 	case "tailscale.plan", "tailscale.install", "tailscale.remove", "tailscale.purge", opEnginePlan, opEngineInstall, opEngineRemove, opMemorySwitch:
 		pkg.phase = phaseWriter(filepath.Join(dir, resultsOut), req.CorrelationID)
 		runPackages(pkg, req, &res)
-	case opContainersList, opContainersSizes, opContainersImages, opContainersImageRemove, opContainersStart, opContainersStop, opContainersRestart, opContainersUse, opContainersDeploy, opContainersRemove, opContainersUpdate, opContainersUpdateBack, opContainersUpdateForget, opContainersRemoveData, opOwnCreate, opContainersInspect, opContainersLogs, opContainersRecover:
+	case opContainersList, opContainersSizes, opContainersOwnCheck, opContainersImages, opContainersImageRemove, opContainersStart, opContainersStop, opContainersRestart, opContainersUse, opContainersDeploy, opContainersRemove, opContainersUpdate, opContainersUpdateBack, opContainersUpdateForget, opContainersRemoveData, opOwnCreate, opContainersInspect, opContainersLogs, opContainersRecover:
 		// The apps are those of the list in use.
 		containerTemplates = appListFrom(dir).templates()
 		if req.Engine == engineDocker {
@@ -249,7 +249,7 @@ func run(args []string, dir, marker string, ts vendor, pkg packageHost, now func
 	case opHostnameSet, opHostnameRevert:
 		refusal := names.setName(req.Name)
 		res.Refusal = &refusal
-	case opOSRefresh, opOSApply, opOSRepair:
+	case opOSCheck, opOSRefresh, opOSApply, opOSRepair:
 		pkg.phase = phaseWriter(filepath.Join(dir, resultsOut), req.CorrelationID)
 		runOS(osHost{packageHost: pkg, dir: dir, now: now}, req, &res)
 	case opAppsListAccept:
@@ -455,6 +455,7 @@ type result struct {
 	Made             *storageMade           `json:"made,omitempty"`
 	Containers       *containerList         `json:"containers,omitempty"`
 	Sizes            *[]containerSize       `json:"sizes,omitempty"`
+	OwnImages        *[]ownImage            `json:"own_images,omitempty"`
 	Images           *[]imageRow            `json:"images,omitempty"`
 	Details          *containerview.Details `json:"details,omitempty"`
 	Log              *containerview.Log     `json:"log,omitempty"`
@@ -578,7 +579,7 @@ func readRequest(path, cid string) (request, time.Time, error) {
 		r.Op == opContainersUse && r.Engine != engineDocker:
 		return request{}, time.Time{}, errNoRequest
 	case (r.Deploy != nil) != (r.Op == opContainersDeploy), r.Deploy != nil && !r.Deploy.valid(),
-		(r.Op == opContainersRecover || r.Op == opContainersDeploy || r.Op == opContainersRemove || isUpdateOp(r.Op) || r.Op == opContainersSizes || r.Op == opContainersImages || r.Op == opContainersImageRemove || r.Op == opOwnCreate || isOwnStream(r.Op)) && r.Engine != engineRef:
+		(r.Op == opContainersRecover || r.Op == opContainersDeploy || r.Op == opContainersRemove || isUpdateOp(r.Op) || r.Op == opContainersSizes || r.Op == opContainersOwnCheck || r.Op == opContainersImages || r.Op == opContainersImageRemove || r.Op == opOwnCreate || isOwnStream(r.Op)) && r.Engine != engineRef:
 		return request{}, time.Time{}, errNoRequest
 	case (r.Image != "") != (r.Op == opContainersImageRemove), r.Image != "" && !reContainerID.MatchString(r.Image):
 		return request{}, time.Time{}, errNoRequest

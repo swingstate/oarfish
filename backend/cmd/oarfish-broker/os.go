@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"time"
 )
 
 const (
@@ -25,8 +26,13 @@ const (
 
 	opOSState   = "os.state"
 	opOSRefresh = "os.refresh"
-	opOSApply   = "os.apply"
-	opOSRepair  = "os.repair"
+	// opOSCheck reads the lists anew and looks, and installs nothing: the
+	// scheduled look of the plugin monitor (ADR 0031 M6).
+	opOSCheck = "os.check"
+	// osCheckEvery is the root side's limit on that look.
+	osCheckEvery = 12 * time.Hour
+	opOSApply    = "os.apply"
+	opOSRepair   = "os.repair"
 
 	osPlanFile    = "os-plan.json"
 	maxOSPlanFile = 64 << 10
@@ -48,12 +54,15 @@ var osBootStates = []string{"", "ready", "waiting", "failed", "direct"}
 // The groups of os.apply.
 var osGroups = []string{"security", "all", "tailscale", "kernel"}
 
-func isOSOp(op string) bool { return op == opOSRefresh || op == opOSApply || op == opOSRepair }
+func isOSOp(op string) bool {
+	return op == opOSCheck || op == opOSRefresh || op == opOSApply || op == opOSRepair
+}
 
 var osRefusals = map[string][]code{
 	opOSRefresh: {codeOSBusy, codePackageInstallFailed, codeHostUnknown},
 	opOSApply: {codeOSBusy, codePackageInstallFailed, codeHostUnknown, codePlanChanged, codeNotEnoughSpace, codePartial,
 		codeAlreadyInState, codeOSNeedsSystem, codeOSBroken, codeOSNoFallback, codeOSBootBack},
+	opOSCheck:  {codeOSBusy, codePackageInstallFailed, codeHostUnknown},
 	opOSRepair: {codeOSBusy, codePackageInstallFailed, codeHostUnknown, codePartial},
 }
 
@@ -165,7 +174,17 @@ func (b *broker) osOp(c Caller, req request) answer {
 		b.recordWorker(req, target, code)
 		return answer{Code: code}
 	}
-	if code := b.requireGrant(req); code != "" {
+	if req.Op == opOSCheck {
+		// Off at the root side too: before anything is started.
+		req.Plugin = pluginMonitor // for the record too
+		if code := b.checkMonitor(req); code != "" {
+			return refuse(code)
+		}
+		if wait := b.osCheckWait(); wait > 0 {
+			b.recordWorker(req, target, codeRateLimited)
+			return answer{Code: codeRateLimited, RetryAfterS: wait}
+		}
+	} else if code := b.requireGrant(req); code != "" {
 		return refuse(code)
 	}
 	if !b.takeClass(class.name) {
@@ -216,4 +235,27 @@ func (b *broker) osOp(c Caller, req request) answer {
 	}
 	b.recordWorkerStart(req, target)
 	return answer{Code: codeAccepted}
+}
+
+// osCheckWait is how many seconds os.check has to wait: 0 when the last look,
+// by a person or by the scheduler, is older than osCheckEvery. A plan that
+// cannot be read or is dated in the future does not hold it back.
+func (b *broker) osCheckWait() int {
+	data, err := readSmallFile(filepath.Join(b.o.stateDir, osPlanFile), maxOSPlanFile)
+	if err != nil {
+		return 0
+	}
+	p, err := decodeOSPlan(data)
+	if err != nil {
+		return 0
+	}
+	at, err := time.Parse(time.RFC3339, p.CheckedAt)
+	if err != nil {
+		return 0
+	}
+	since := b.o.now().Sub(at)
+	if since < 0 || since >= osCheckEvery {
+		return 0
+	}
+	return int((osCheckEvery - since + time.Second - 1) / time.Second)
 }

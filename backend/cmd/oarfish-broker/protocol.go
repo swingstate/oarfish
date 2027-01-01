@@ -100,7 +100,10 @@ var opKeys = map[string][]string{
 	opMemorySwitch:  {"v", "op", "correlation_id", "grant", "plugin", "engine", "preflight"},
 
 	// The updates of the operating system (ADR 0014, class os).
-	opOSState:   {"v", "op", "correlation_id"},
+	opOSState: {"v", "op", "correlation_id"},
+	// os.check installs nothing and needs no grant; it exists for the plugin
+	// monitor, which the broker checks itself (ADR 0031 M6).
+	opOSCheck:   {"v", "op", "correlation_id"},
 	opOSRefresh: {"v", "op", "correlation_id", "grant"},
 	opOSApply:   {"v", "op", "correlation_id", "grant", "plan", "group"},
 	opOSRepair:  {"v", "op", "correlation_id", "grant"},
@@ -110,6 +113,7 @@ var opKeys = map[string][]string{
 	opAppsListAccept:        {"v", "op", "correlation_id"},
 	opContainersList:        {"v", "op", "correlation_id", "plugin", "engine"},
 	opContainersSizes:       {"v", "op", "correlation_id", "plugin", "engine"},
+	opContainersOwnCheck:    {"v", "op", "correlation_id", "plugin", "engine"},
 	opContainersImages:      {"v", "op", "correlation_id", "plugin", "engine"},
 	opContainersInspect:     {"v", "op", "correlation_id", "grant", "plugin", "engine", "container"},
 	opContainersLogs:        {"v", "op", "correlation_id", "grant", "plugin", "engine", "container", "lines"},
@@ -1022,6 +1026,8 @@ type answer struct {
 	Containers *containerList `json:"containers,omitempty"`
 	// Set by a successful containers.sizes only.
 	Sizes *[]containerSize `json:"sizes,omitempty"`
+	// Set by a successful containers.own_check only.
+	OwnImages *[]ownImage `json:"own_images,omitempty"`
 	// Set by a successful containers.images only.
 	Images *[]containerImage `json:"images,omitempty"`
 	// Set by a successful containers.inspect and containers.logs only.

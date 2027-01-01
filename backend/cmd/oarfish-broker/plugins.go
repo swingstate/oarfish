@@ -253,6 +253,8 @@ func decodeCapabilities(raw json.RawMessage) ([]string, bool) {
 // this table and the member sets equal.
 func capabilityOf(r request) string {
 	switch {
+	case r.Op == opOSCheck:
+		return "system.read"
 	case isServiceOp(r.Op):
 		return "service.control:" + r.Unit
 	case isPowerOp(r.Op):
@@ -601,6 +603,13 @@ func (b *broker) checkFiles(req request) code {
 		req.Plugin = pluginFiles
 	}
 	return b.checkForPlugin(req, capabilityOf(req), nil, nil)
+}
+
+// checkMonitor is the check of an operation that exists for the plugin
+// monitor (ADR 0031 M6): the plugin is active and holds system.read.
+func (b *broker) checkMonitor(req request) code {
+	req.Plugin = pluginMonitor
+	return b.checkForPlugin(req, "system.read", nil, nil)
 }
 
 // ---- the operations ---------------------------------------------------------------

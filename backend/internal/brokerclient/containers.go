@@ -59,6 +59,12 @@ type Container struct {
 	// What a running container uses (ADR 0019 A14).
 	MemoryKiB  int64 `json:"memory_kib,omitempty"`
 	CPUPercent int   `json:"cpu_percent,omitempty"`
+	// Health, Restarts, Expected (it should run) and PartDown of an app
+	// (ADR 0031 M6).
+	Health   string `json:"health,omitempty"`
+	Restarts int    `json:"restarts,omitempty"`
+	Expected bool   `json:"expected,omitempty"`
+	PartDown bool   `json:"part_down,omitempty"`
 	// Update: the app list has another version of this app.
 	Update bool `json:"update,omitempty"`
 	// Current: it runs the version the app list has.
@@ -277,6 +283,30 @@ func (c *Client) ContainerSizes(ctx context.Context, cid string) ([]ContainerSiz
 		slices.ContainsFunc(l, func(s ContainerSize) bool {
 			return !ValidContainerID(s.ID) || s.AppKiB < 0 || s.DataKiB != nil && *s.DataKiB < 0 || s.PreviousKiB != nil && *s.PreviousKiB < 0 || s.ImageKiB < 0 ||
 				s.Folder != "" && !reAppFolder.MatchString(s.Folder)
+		}) {
+		return nil, CodeInternal
+	}
+	return l, CodeSuccess
+}
+
+// OwnImage is what containers.own_check says of one own container: whether
+// its tag names the image it runs ("current"), another one ("newer"), or
+// "pinned" or "unknown".
+type OwnImage struct {
+	Name  string `json:"name"`
+	State string `json:"state"`
+}
+
+// ContainerOwnCheck asks the registries about the tags of the own containers.
+func (c *Client) ContainerOwnCheck(ctx context.Context, cid string) ([]OwnImage, Code) {
+	raw, code := c.readContainers(ctx, "containers.own_check", "podman", "own_images", cid)
+	if code != CodeSuccess {
+		return nil, code
+	}
+	var l []OwnImage
+	if json.Unmarshal(raw, &l) != nil || l == nil || len(l) > maxContainerRows ||
+		slices.ContainsFunc(l, func(o OwnImage) bool {
+			return len(o.Name) == 0 || len(o.Name) > 64 || !slices.Contains([]string{"current", "newer", "pinned", "unknown"}, o.State)
 		}) {
 		return nil, CodeInternal
 	}

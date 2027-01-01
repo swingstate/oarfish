@@ -47,11 +47,11 @@ test('one row per check with state, last run, interval and the button', async ()
   serve('monitor-ok');
   render(MonitorPage, { plugin, view: 'overview' });
   await vi.waitFor(() => expect(screen.getByText('Temperatur')).toBeTruthy());
-  // Eight checks of the four jobs.
-  for (const name of ['Temperatur', 'Lüfter', 'Strom', 'Plattenplatz', 'RAID-Zustand', 'Laufwerksgesundheit', 'Neue Oarfish-Version', 'Neue App-Liste']) {
+  // Twelve checks of the six jobs.
+  for (const name of ['Temperatur', 'Lüfter', 'Strom', 'Plattenplatz', 'RAID-Zustand', 'Laufwerksgesundheit', 'Neue Oarfish-Version', 'Neue App-Liste', 'Eigene Container', 'Systemupdates', 'Apps', 'App-Updates']) {
     expect(screen.getByText(name)).toBeTruthy();
   }
-  expect(screen.getAllByText('Jetzt prüfen').length).toBe(8);
+  expect(screen.getAllByText('Jetzt prüfen').length).toBe(12);
   expect(screen.getAllByText('Alle 5 Minuten').length).toBeGreaterThan(0);
   expect(screen.getAllByText(/Zuletzt/).length).toBeGreaterThan(0);
 });
@@ -78,15 +78,15 @@ test('a finding and a failed check show their state', async () => {
 test('Jetzt prüfen runs the job and locks the button for a minute', async () => {
   serve('monitor-ok');
   render(MonitorPage, { plugin, view: 'overview' });
-  await vi.waitFor(() => expect(screen.getAllByText('Jetzt prüfen').length).toBe(8));
+  await vi.waitFor(() => expect(screen.getAllByText('Jetzt prüfen').length).toBe(12));
   const button = screen.getAllByText('Jetzt prüfen')[0] as HTMLButtonElement;
   button.click();
   await vi.waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([u]) => String(u).includes('/api/v1/monitor/check'))).toBe(true));
   const call = vi.mocked(fetch).mock.calls.find(([u]) => String(u).includes('/api/v1/monitor/check'));
   expect(JSON.parse(String(call?.[1]?.body))).toEqual({ job: 'sensors' });
   // The button waits, it does not run again at once. The five rows of the
-  // sensors job share its lock, so three buttons keep their text.
-  await vi.waitFor(() => expect(screen.getAllByText('Jetzt prüfen').length).toBe(3));
+  // sensors job share its lock, so seven buttons keep their text.
+  await vi.waitFor(() => expect(screen.getAllByText('Jetzt prüfen').length).toBe(7));
 });
 
 test('a job that is off shows Aus and its button is disabled', async () => {
@@ -106,7 +106,7 @@ test('the settings dialog lists the jobs with their intervals', async () => {
   await vi.waitFor(() => expect(screen.getByText('Einstellungen der Überwachung')).toBeTruthy());
   // The checkbox labels are the job names only; the intro sentence carries
   // the meaning (corrected 2027-01-01).
-  for (const name of ['Hardware-Werte', 'Laufwerksgesundheit', 'Oarfish-Version', 'App-Liste']) {
+  for (const name of ['Hardware-Werte', 'Laufwerksgesundheit', 'Oarfish-Version', 'App-Liste', 'Systemupdates', 'Apps']) {
     expect(screen.getAllByText(name).length).toBeGreaterThan(0);
   }
   expect(screen.queryByText(/Regelmäßig prüfen/)).toBeNull();

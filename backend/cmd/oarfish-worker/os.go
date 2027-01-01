@@ -29,6 +29,7 @@ const (
 	classOS = "os"
 
 	opOSRefresh = "os.refresh"
+	opOSCheck   = "os.check"
 	opOSApply   = "os.apply"
 	opOSRepair  = "os.repair"
 
@@ -496,14 +497,14 @@ func (h osHost) repair(ctx context.Context) string {
 // runOS carries the three operations.
 func runOS(h osHost, req request, res *result) {
 	deadline := osRefreshDeadline
-	if req.Op != opOSRefresh {
+	if req.Op != opOSRefresh && req.Op != opOSCheck {
 		deadline = osApplyDeadline
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), deadline)
 	defer cancel()
 	var refusal string
 	switch req.Op {
-	case opOSRefresh:
+	case opOSRefresh, opOSCheck:
 		refusal = h.refresh(ctx)
 	case opOSApply:
 		refusal = h.apply(ctx, req.Plan, req.Group)

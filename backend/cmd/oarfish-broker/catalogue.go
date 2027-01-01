@@ -14,7 +14,7 @@ import (
 // The version of the catalogue is raised by hand with every change of the
 // table. The worker program has its own constant of the same number and
 // answers it in the probe, so a set whose broker and worker disagree shows.
-const catalogueVersion = 37
+const catalogueVersion = 38
 
 // The classes of workers (S1). One worker per class runs at a time.
 const (
@@ -138,6 +138,7 @@ var catalogue = []catalogueOp{
 	{Name: opMemorySwitch, Version: 1, Class: classPackages, Risk: riskHigh, Proof: proofAdmin},
 	{Name: opContainersList, Version: 1, Class: classContainers, Risk: riskLow, Proof: proofSession},
 	{Name: opContainersSizes, Version: 1, Class: classContainersSizes, Risk: riskLow, Proof: proofSession},
+	{Name: opContainersOwnCheck, Version: 1, Class: classContainersSizes, Risk: riskLow, Proof: proofSession},
 	{Name: opContainersImages, Version: 1, Class: classContainers, Risk: riskLow, Proof: proofSession},
 	{Name: opContainersInspect, Version: 1, Class: classContainers, Risk: riskLow, Proof: proofAdmin},
 	{Name: opContainersLogs, Version: 1, Class: classContainers, Risk: riskLow, Proof: proofAdmin},
@@ -172,6 +173,7 @@ var catalogue = []catalogueOp{
 	{Name: opJournalRead, Version: 1, Class: classJournal, Risk: riskLow, Proof: proofSession},
 	{Name: opAppsListAccept, Version: 1, Class: classAppsList, Risk: riskLow, Proof: proofSession},
 	{Name: opOSState, Version: 1, Class: classBroker, Risk: riskLow, Proof: proofSession},
+	{Name: opOSCheck, Version: 1, Class: classOS, Risk: riskMedium, Proof: proofSession},
 	{Name: opOSRefresh, Version: 1, Class: classOS, Risk: riskMedium, Proof: proofAdmin},
 	{Name: opOSApply, Version: 1, Class: classOS, Risk: riskHigh, Proof: proofAdmin},
 	{Name: opOSRepair, Version: 1, Class: classOS, Risk: riskMedium, Proof: proofAdmin},
