@@ -5,6 +5,7 @@
   import AlertList from '../components/AlertList.svelte';
   import Card from '../components/Card.svelte';
   import DashboardDrive from '../components/DashboardDrive.svelte';
+  import { mountText, readDriveNames } from '../lib/driveNames.svelte';
   import DashboardMore from '../components/DashboardMore.svelte';
   import ConnectionIndicator from '../components/ConnectionIndicator.svelte';
   import EmptyState from '../components/EmptyState.svelte';
@@ -204,6 +205,10 @@
 
   // The storage tile shows one file system: the system's, or the one chosen behind its gear.
   let drive = $state(storedDrive());
+  // The tile names a drive below /mnt by its kind, which the drives say.
+  $effect(() => {
+    if (drive?.startsWith('/mnt/')) void readDriveNames();
+  });
   function pickDrive(mount: string): void {
     drive = mount;
     storeDrive(mount);
@@ -347,7 +352,7 @@
             <div class="stack-sm main-disk" data-testid="storage-{main.mount_point}">
               <p class="metric num"><MetricValue text={f.formatPercent(main.used_percent) ?? ''} /></p>
               <p class="line caption">
-                <strong class="truncate" title={main.mount_point} data-testid="storage-name">{main.mount_point === '/' ? t.dashDriveSystem : main.mount_point}</strong>
+                <strong class="truncate" title={main.mount_point} data-testid="storage-name">{main.mount_point === '/' ? t.dashDriveSystem : mountText(main.mount_point)}</strong>
                 <span class="secondary">
                   {fmt('storageUsedOf', { used: f.formatBytes(main.used_bytes) ?? '', total: f.formatBytes(main.total_bytes) ?? '' })}
                 </span>

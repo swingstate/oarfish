@@ -1,7 +1,8 @@
 // Writing a backup to a drive or a share and reading it back (ADR 0022, B-5):
 // the upload and the download of Files, so the rules of Files hold. Loaded only
 // with the page Sicherung.
-import { prepareUpload, sendUpload } from './files.svelte';
+import { fetchChange, fetchListing, prepareUpload, sendChange, sendUpload } from './files.svelte';
+import { loadUserLink } from './hardwareUser.svelte';
 import { postJSON } from './session';
 
 export type PlaceResult = { ok: true } | { ok: false; code: string; retryAfter: number | null };
@@ -11,6 +12,31 @@ export async function writeToPlace(root: string, path: string, name: string, fil
   if (!first.ok) return first;
   const second = await sendUpload(first.value.ticket, file, AbortSignal.timeout(120000));
   return second.ok ? { ok: true } : second;
+}
+
+/** The name proposed for the folder of the backups. */
+export const BACKUP_FOLDER = 'oarfish-backups';
+
+export const validFolderName = (name: string): boolean => name !== '' && !name.includes('/') && !name.startsWith('.');
+
+/** The own folder on the system drive: of the linked user, else the only one there is. */
+export async function homeFolder(): Promise<string | null> {
+  const linked = (await loadUserLink())?.name;
+  if (linked) return linked;
+  const r = await fetchListing('home', '', '', false);
+  const folders = r.ok ? r.value.entries.filter((e) => e.kind === 'directory') : [];
+  return folders.length === 1 ? folders[0]!.name : null;
+}
+
+/** Makes the folder of the backups; one that is there already is used. */
+export async function ensureFolder(root: string, path: string, name: string): Promise<PlaceResult> {
+  let r = await sendChange({ op: 'mkdir', root, path, name });
+  for (let i = 0; r.ok && r.value.state === 'running' && i < 60; i++) {
+    await new Promise((done) => setTimeout(done, 300));
+    r = await fetchChange(r.value.id);
+  }
+  const code = r.ok ? (r.value.state === 'done' ? (r.value.code ?? 'success') : 'network') : r.code;
+  return code === 'success' || code === 'files_exists' ? { ok: true } : { ok: false, code, retryAfter: r.ok ? null : r.retryAfter };
 }
 
 /** The content of a backup file, at most `limit` bytes. */

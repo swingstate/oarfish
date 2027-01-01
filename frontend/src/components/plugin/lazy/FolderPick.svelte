@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { withAdmin } from '../../../lib/admin.svelte';
+  import { driveTitle } from '../../../lib/driveNames.svelte';
   import { t } from '../../../lib/i18n';
   import { listFolders } from '../../../lib/ownContainer';
 
@@ -42,20 +43,33 @@
 </script>
 
 <div class="pick" data-testid="own-pick">
-  <div class="at">
-    <span class="path">{drive === '' ? t.ownPickDrive : [drive, ...(path ? path.split('/') : [])].join(' / ')}</span>
-    {#if drive !== ''}<button type="button" onclick={() => void up()} data-testid="own-pick-up">{t.appsBack}</button>{/if}
-  </div>
+  {#if drive === ''}
+    <span class="strong">{t.ownPickDrive}</span>
+  {:else}
+    <dl>
+      <dt>{t.ownPickDriveLabel}</dt>
+      <dd>
+        <span class="strong">{driveTitle(drive) ?? drive}</span>
+      </dd>
+      <dd><button type="button" onclick={() => void open('', '')} data-testid="own-pick-drive">{t.ownPickOtherDrive}</button></dd>
+      <dt>{t.ownPickFolderLabel}</dt>
+      <dd data-testid="own-pick-path">
+        {#if path === ''}<span class="help">{t.ownPickNone}</span>{:else}<span class="strong">{path.split('/').join(' / ')}</span>{/if}
+      </dd>
+      <dd>{#if path !== ''}<button type="button" onclick={() => void up()} data-testid="own-pick-up">{t.ownPickUp}</button>{/if}</dd>
+    </dl>
+  {/if}
   {#if names === null}
     <p class="help">{t.ownPickLoading}</p>
   {:else if error}
     <p class="help" role="alert">{error}</p>
   {:else if names.length === 0}
-    <p class="help">{drive === '' ? t.ownPickNoDrive : t.ownPickEmpty}</p>
+    <!-- Inside a chosen folder an empty list needs no word: the folder is set. -->
+    {#if path === ''}<p class="help">{drive === '' ? t.ownPickNoDrive : t.ownPickEmpty}</p>{/if}
   {:else}
     <ul>
       {#each names as name (name)}
-        <li><button type="button" onclick={() => void (drive === '' ? open(name, '') : open(drive, path === '' ? name : `${path}/${name}`))}>{name}</button></li>
+        <li><button type="button" onclick={() => void (drive === '' ? open(name, '') : open(drive, path === '' ? name : `${path}/${name}`))}>{(drive === '' && driveTitle(name)) || name}</button></li>
       {/each}
     </ul>
   {/if}
@@ -65,22 +79,41 @@
   .pick {
     display: grid;
     gap: var(--space-2);
-    padding: var(--space-3);
+    padding: var(--space-2) var(--space-3);
     background: var(--color-surface-muted);
     border-radius: var(--radius-md);
   }
 
-  .at {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-2);
+  dl {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: baseline;
+    gap: var(--space-1) var(--space-3);
+    margin: 0;
   }
 
-  .path {
+  dt {
+    font-size: var(--text-sm);
+    color: var(--color-text-secondary);
+  }
+
+  dd {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
     min-width: 0;
-    font-weight: var(--weight-medium);
+    margin: 0;
     overflow-wrap: anywhere;
+  }
+
+  /* The two buttons of the drive and the folder are as wide as each other. */
+  dd button {
+    flex: 1;
+  }
+
+  .strong {
+    font-weight: var(--weight-medium);
   }
 
   ul {

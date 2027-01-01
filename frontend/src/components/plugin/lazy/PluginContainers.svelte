@@ -16,6 +16,7 @@
   import AppsUsage from './AppsUsage.svelte';
   import OwnContainer from './OwnContainer.svelte';
   import RegistryCard from './RegistryCard.svelte';
+  import { readDriveNames } from '../../../lib/driveNames.svelte';
   import { readSystemDrive } from '../../../lib/systemDrive.svelte';
   import { checkAppList, type AppListResult } from '../../../lib/appList';
   import { adminIsOpen } from '../../../lib/adminState.svelte';
@@ -104,7 +105,10 @@
 
   // Only where the place for app data is named.
   $effect(() => {
-    if (tab === 'settings' || adding) void readSystemDrive();
+    if (tab === 'settings' || adding) {
+      void readSystemDrive();
+      void readDriveNames();
+    }
   });
 
   // The search for a newer app list, on the settings tab.
