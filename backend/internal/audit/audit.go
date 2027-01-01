@@ -773,7 +773,8 @@ func (e Event) aggregated() bool {
 }
 
 func (e Event) validate() error {
-	if !actions[e.Action] || !e.validTarget() || !results[e.Result] && !filesResults[e.Result] && !storageResults[e.Result] ||
+	if !actions[e.Action] || !e.validTarget() || !results[e.Result] && !filesResults[e.Result] && !storageResults[e.Result] &&
+		!accountResults[e.Result] && !shareResults[e.Result] ||
 		!userPattern.MatchString(e.User) || !correlationPattern.MatchString(e.CorrelationID) ||
 		(e.Plugin != "" && !pluginIDPattern.MatchString(e.Plugin)) {
 		return ErrInvalidEvent

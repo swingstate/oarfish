@@ -103,6 +103,63 @@ func TestInvalidEventsAreDropped(t *testing.T) {
 	}
 }
 
+// ORB-SEC-007: the closed set of the results includes the account results.
+// The handlers of the hardware user, the network and SSH record the broker's
+// refusal codes through AccountResult; validate rejected them and record
+// dropped every refused operation silently, so the audit trail lost them
+// (CWE-778).
+func TestAccountResultsAreAccepted(t *testing.T) {
+	f := newFixture(t)
+	events := []Event{
+		{User: "admin-test", Action: AccountUserFailed, Target: TargetAccount, Result: AccountResult("account_key_weak"), CorrelationID: cid},
+		{User: "admin-test", Action: NetworkFailed, Target: TargetDevice, Result: AccountResult("network_no_wifi"), CorrelationID: cid},
+		{User: "admin-test", Action: SSHFailed, Target: TargetDevice, Result: AccountResult("ssh_config_invalid"), CorrelationID: cid},
+	}
+	for _, e := range events {
+		f.log.Record(e)
+	}
+	f.clock.Advance(AggregateWindow + FlushDelay)
+	got := f.lines(t, FileName)
+	if len(got) != len(events) {
+		t.Fatalf("%d entries, want %d: %v", len(got), len(events), got)
+	}
+	want := map[string]bool{"account_key_weak": true, "network_no_wifi": true, "ssh_config_invalid": true}
+	for _, e := range got {
+		r, _ := e["result"].(string)
+		if !want[r] {
+			t.Errorf("unexpected entry %v", e)
+		}
+		delete(want, r)
+		if e["count"] != float64(1) {
+			t.Errorf("entry %v: count %v, want 1", e, e["count"])
+		}
+	}
+	for r := range want {
+		t.Errorf("result %q is missing from the log", r)
+	}
+	if s := f.log.Stats(); s.Dropped != 0 {
+		t.Errorf("dropped %d, want 0", s.Dropped)
+	}
+}
+
+// ORB-SEC-007: the same for the share results, which the handlers of the
+// shares, the plugins and the restore record through ShareResult.
+func TestShareResultsAreAccepted(t *testing.T) {
+	f := newFixture(t)
+	f.log.Record(Event{User: "admin-test", Action: ShareFailed, Target: TargetFiles, Result: ShareResult("share_unreachable"), CorrelationID: cid})
+	f.clock.Advance(AggregateWindow + FlushDelay)
+	got := f.lines(t, FileName)
+	if len(got) != 1 {
+		t.Fatalf("%d entries, want 1: %v", len(got), got)
+	}
+	if got[0]["result"] != "share_unreachable" || got[0]["count"] != float64(1) {
+		t.Errorf("entry %v, want result share_unreachable with count 1", got[0])
+	}
+	if s := f.log.Stats(); s.Dropped != 0 {
+		t.Errorf("dropped %d, want 0", s.Dropped)
+	}
+}
+
 // E7, ORB-NFR-009: entries are buffered and written 30 s after the first one;
 // the timer exists only while there is something to write.
 func TestFlushTiming(t *testing.T) {
