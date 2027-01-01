@@ -902,20 +902,32 @@
     }
 
     /* One line per app: mark and name, the actions as icons, then "Öffnen".
-       A name too long for that keeps the line; the buttons follow below it. */
+       A name too long for that line is cut with "…"; the details show it whole. */
     li.entry {
-      gap: var(--space-2);
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 0 var(--space-2);
     }
 
     .app {
-      flex: 1 1 auto;
+      grid-column: 1;
       gap: var(--space-2);
+      overflow: hidden;
     }
 
+    .name {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    /* What is marked stands below the name, so that the name keeps the width. */
     .marks {
       display: flex;
-      flex-direction: column;
-      align-items: flex-start;
+      grid-column: 1;
+      flex-wrap: wrap;
+      gap: var(--space-1);
     }
 
     .marks:not(:has(*)) {
@@ -924,9 +936,10 @@
 
     .tail {
       display: flex;
+      grid-column: 2;
+      grid-row: 1 / span 2;
       align-items: center;
       gap: var(--space-2);
-      margin-inline-start: auto;
     }
 
     .entry .buttons {
@@ -962,7 +975,10 @@
 
   /* Narrow phones: "Öffnen" is an icon too, so that a name keeps its room. */
   @media (max-width: 25.999rem) {
-    li.entry,
+    li.entry {
+      column-gap: var(--space-1);
+    }
+
     .app {
       gap: var(--space-1);
     }

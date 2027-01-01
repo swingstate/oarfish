@@ -338,6 +338,7 @@ D-C82. "Hell", "Dunkel" and "Automatisch" in the row "Modus" of the card "Darste
 
 Below 40rem the app behaves like an app, not like the wide page made narrow. The wide layout is not changed by any of this.
 
+- **Page Apps:** one line per app: mark and name, then start or stop, restart, update and remove as icons (44 by 44 CSS pixels; the word stays for a screen reader and as `title`), then "Öffnen" (below 26rem an icon too). A name that does not fit is cut with "…"; what is marked ("Nicht geprüft", "gestoppt") stands below the name. The confirmations are those of the wide layout. Checked in headless Chromium at 375, 390, 430 and 1280 CSS pixels with synthetic values, not on a phone.
 - **Tab bar** at the bottom: Dashboard, Apps (without it Speicher), Dateien (without it Netzwerk), Aktivität and "Mehr" (`lib/phoneNav.ts`). "Mehr" (`#/more`, `pages/More.svelte`) lists the account, every page that is not a tab, and Über Oarfish.
 - **One top bar** that stays in place: a back link on pages without a tab (to "Mehr", from a plugin's page to Erweiterungen), the title, the connection dot (words only when not live) and the avatar. Its menu, the menus of Dateien and every dialog are sheets from the bottom edge. Restart and shutdown are in the avatar menu; the page Aktivität does not repeat them.
 - **One type scale:** page and dialog titles 17 px, card titles and text 15 px, labels and notes 12 to 13 px, the number of a tile 24 px. No spaced capitals.
