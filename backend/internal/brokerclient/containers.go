@@ -170,7 +170,10 @@ func (d Deploy) validStick() bool {
 }
 
 func (d Deploy) validAccount() bool {
-	if d.Template == "librechat" {
+	if d.Template == "affine" && len(d.Password) > 32 {
+		return false
+	}
+	if d.Template == "librechat" || d.Template == "affine" {
 		return d.Host == "" && reAppUser.MatchString(d.User) && reAppEmail.MatchString(d.Email) && reAppPassword.MatchString(d.Password)
 	}
 	if d.Template == "photoprism" || d.Template == "paperless-ngx" {

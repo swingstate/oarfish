@@ -11,7 +11,7 @@ export type AppCategory = keyof typeof appCategories;
 export interface AppTemplate {
   name: string;
   /** The key of its sentence in the texts. */
-  text: 'appsAdguard' | 'appsAudiobookshelf' | 'appsExcalidraw' | 'appsHomeAssistant' | 'appsImmich' | 'appsJellyfin' | 'appsLibrechat' | 'appsNavidrome' | 'appsPaperless' | 'appsPhotoprism' | 'appsPihole' | 'appsSafebucket' | 'appsSyncthing' | 'appsUptimeKuma' | 'appsVaultwarden';
+  text: 'appsAdguard' | 'appsAffine' | 'appsAudiobookshelf' | 'appsExcalidraw' | 'appsHomeAssistant' | 'appsImmich' | 'appsJellyfin' | 'appsLibrechat' | 'appsNavidrome' | 'appsPaperless' | 'appsPhotoprism' | 'appsPihole' | 'appsSafebucket' | 'appsSyncthing' | 'appsUptimeKuma' | 'appsVaultwarden';
   /** What the person looks for it under, in the choice of a new app. */
   category: AppCategory;
   /** It keeps data in the place for app data. */
@@ -29,6 +29,7 @@ export interface AppTemplate {
 export const appTemplates = {
   excalidraw: { name: 'Excalidraw', category: 'tools', text: 'appsExcalidraw', data: false, images: ['docker.io/excalidraw/excalidraw'], memoryMiB: 128 },
   adguard: { name: 'AdGuard Home', category: 'network', text: 'appsAdguard', data: true, images: ['docker.io/adguard/adguardhome'], memoryMiB: 256, ports: [53] },
+  affine: { name: 'AFFiNE', category: 'tools', text: 'appsAffine', data: true, images: ['ghcr.io/toeverything/affine', 'docker.io/valkey/valkey', 'docker.io/pgvector/pgvector'], memoryMiB: 3200 },
   audiobookshelf: { name: 'Audiobookshelf', category: 'media', text: 'appsAudiobookshelf', data: true, images: ['ghcr.io/advplyr/audiobookshelf'], memoryMiB: 512 },
   'home-assistant': { name: 'Home Assistant', category: 'tools', text: 'appsHomeAssistant', data: true, images: ['docker.io/homeassistant/home-assistant'], memoryMiB: 1024 },
   immich: { name: 'Immich', category: 'media', text: 'appsImmich', data: true, images: ['docker.io/altran1502/immich-server', 'docker.io/valkey/valkey', 'docker.io/tensorchord/vchord-postgres'], memoryMiB: 2688 },
