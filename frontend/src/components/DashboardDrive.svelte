@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { mountText, readDriveNames } from '../lib/driveNames.svelte';
   import { t, fmt } from '../lib/i18n';
   import { formatBytes } from '../lib/format';
   import type { Storage } from '../lib/metrics';
@@ -18,6 +19,7 @@
   let picked = $state('');
 
   function start(): void {
+    void readDriveNames();
     picked = shown;
     open = true;
   }
@@ -40,7 +42,7 @@
       {#each drives as d (d.mount_point)}
         <label>
           <input type="radio" name="dashboard-drive" value={d.mount_point} bind:group={picked} />
-          <span class="name">{d.mount_point === '/' ? t.dashDriveSystem : d.mount_point}</span>
+          <span class="name">{d.mount_point === '/' ? t.dashDriveSystem : mountText(d.mount_point)}</span>
           <span class="used num">{fmt('storageUsedOf', { used: formatBytes(d.used_bytes) ?? '', total: formatBytes(d.total_bytes) ?? '' })}</span>
         </label>
       {/each}

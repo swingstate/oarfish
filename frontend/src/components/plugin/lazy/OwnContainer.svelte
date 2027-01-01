@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy, tick } from 'svelte';
   import { withAdmin } from '../../../lib/admin.svelte';
+  import { driveTitle } from '../../../lib/driveNames.svelte';
   import { imageSource, placeText } from '../../../lib/appTemplates';
   import { fmt, t } from '../../../lib/i18n';
   import {
@@ -68,7 +69,7 @@
     ...spec.ports.map((p) => ({ label: p.proto === 'tcp' ? t.appsAddress : t.ownPortUdp, value: p.proto === 'tcp' ? address(p.host ?? 0) : String(p.host), mono: true })),
     ...spec.folders.map((f) => ({
       label: f.inside,
-      value: !f.existing ? fmt('ownFolderOwnAt', { place: placeText(place) }) : `${f.drive}/${f.path} (${f.write ? t.ownWrites : t.ownReads})`,
+      value: !f.existing ? fmt('ownFolderOwnAt', { place: placeText(place) }) : `${driveTitle(f.drive) ? `${driveTitle(f.drive)} / ${f.path}` : `${f.drive}/${f.path}`} (${f.write ? t.ownWrites : t.ownReads})`,
     })),
     ...(spec.env.length ? [{ label: t.ownVariables, value: spec.env.map((v) => v.name).join(', '), mono: true }] : []),
     ...(spec.args.length ? [{ label: t.ownArguments, value: spec.args.join(' '), mono: true }] : []),

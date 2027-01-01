@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { withAdmin } from '../../../lib/admin.svelte';
+  import { driveTitle } from '../../../lib/driveNames.svelte';
   import { t } from '../../../lib/i18n';
   import { listFolders } from '../../../lib/ownContainer';
 
@@ -43,7 +44,7 @@
 
 <div class="pick" data-testid="own-pick">
   <div class="at">
-    <span class="path">{drive === '' ? t.ownPickDrive : [drive, ...(path ? path.split('/') : [])].join(' / ')}</span>
+    <span class="path">{drive === '' ? t.ownPickDrive : [driveTitle(drive) ?? drive, ...(path ? path.split('/') : [])].join(' / ')}</span>
     {#if drive !== ''}<button type="button" onclick={() => void up()} data-testid="own-pick-up">{t.appsBack}</button>{/if}
   </div>
   {#if names === null}
@@ -55,7 +56,7 @@
   {:else}
     <ul>
       {#each names as name (name)}
-        <li><button type="button" onclick={() => void (drive === '' ? open(name, '') : open(drive, path === '' ? name : `${path}/${name}`))}>{name}</button></li>
+        <li><button type="button" onclick={() => void (drive === '' ? open(name, '') : open(drive, path === '' ? name : `${path}/${name}`))}>{(drive === '' && driveTitle(name)) || name}</button></li>
       {/each}
     </ul>
   {/if}

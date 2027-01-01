@@ -2,6 +2,7 @@
 // the ports are those of the app list (release/apps/apps.json) and, for a second
 // container, the worker's (deploy.go); appTemplates.test.ts keeps this copy equal.
 import { fmt } from './i18n';
+import { driveText } from './driveNames.svelte';
 import { systemPlaceText } from './systemDrive.svelte';
 
 export const appCategories = { media: 'appsCatMedia', network: 'appsCatNetwork', files: 'appsCatFiles', tools: 'appsCatTools' } as const;
@@ -64,7 +65,7 @@ export function imageSource(image: string): string {
 }
 
 /** The place for app data in words; "" is the system drive. */
-export const placeText = (place: string): string => (place ? fmt('appsPlaceNamed', { name: place }) : systemPlaceText());
+export const placeText = (place: string): string => (place ? driveText(place) : systemPlaceText());
 
 /** The folder of all apps at that place, and the one of an app, as the root side makes them. */
 export const appsFolder = (place: string): string => `${place ? '/mnt/' + place : '/srv'}/oarfish-apps`;
