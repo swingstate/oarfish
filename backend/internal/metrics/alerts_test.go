@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 // healthy is a snapshot that raises no alert (with a link up and a known tier of "").
@@ -286,47 +287,86 @@ func TestWriteLoadAlert(t *testing.T) {
 // active its checks are the readings of the rules they cover) and are added
 // otherwise (ORB-MON-007).
 func TestScheduledFindingsMerge(t *testing.T) {
-	live := Evaluate(withTemp(75), AlertContext{})
-	if len(live) != 1 || live[0].ID != "cpu_temperature" {
+	// The live reading wins (ADR 0031 M4, ORB-MON-007, corrected 2027-01-01):
+	// a stored finding of a rule the live sampler measures itself never
+	// replaces or adds to the live list. Only what the sampler cannot know
+	// reaches the dashboard from the store: a newer release, the drive
+	// health, the quiet hint of a job that failed three times.
+	live := Evaluate(withTemp(95), AlertContext{})
+	if len(live) != 1 || live[0].ID != "cpu_temperature" || live[0].Level != LevelCritical {
 		t.Fatalf("live alerts: %+v", live)
 	}
-	// A scheduled finding with the same id replaces the live alert, with its
-	// own reading time.
-	scheduled := Alert{
+	stored := Alert{
 		ID:       "cpu_temperature",
 		Level:    LevelRelevant,
 		Cause:    Message{Key: "alert.cpu_temperature.relevant.cause", Params: map[string]any{"celsius": 74.0, "read_at": "2027-01-01T12:00:00Z"}},
 		Impact:   Message{Key: "alert.cpu_temperature.relevant.impact", Params: map[string]any{"read_at": "2027-01-01T12:00:00Z"}},
 		NextStep: Message{Key: "alert.cpu_temperature.relevant.next", Params: map[string]any{"read_at": "2027-01-01T12:00:00Z"}},
 	}
-	other := Alert{ID: "update_available", Level: LevelInformational,
-		Cause:  Message{Key: "alert.update_available.cause", Params: map[string]any{"version": "v0.2.0"}},
+	// With a live alert of the same id the live one stays, untouched.
+	got := Evaluate(withTemp(95), AlertContext{Scheduled: []Alert{stored}})
+	if len(got) != 1 || got[0].Level != LevelCritical || got[0].Cause.Params["read_at"] != nil {
+		t.Errorf("the stored finding replaced the live alert: %+v", got)
+	}
+	// Without a live alert the stored sampler finding is not added either.
+	if got := Evaluate(healthy(), AlertContext{Scheduled: []Alert{stored}}); len(got) != 0 {
+		t.Errorf("a stored sampler finding was added to a healthy list: %+v", got)
+	}
+	// The same holds for the other rules the sampler measures itself.
+	disk := Alert{ID: "storage_usage:/", Level: LevelRelevant,
+		Cause: Message{Key: "alert.storage_usage.relevant.cause"}, Impact: Message{Key: "alert.storage_usage.relevant.impact"}, NextStep: Message{Key: "alert.storage_usage.relevant.next"}}
+	raid := Alert{ID: "raid_degraded:md0", Level: LevelCritical,
+		Cause: Message{Key: "alert.raid_degraded.cause"}, Impact: Message{Key: "alert.raid_degraded.impact"}, NextStep: Message{Key: "alert.raid_degraded.next"}}
+	volt := Alert{ID: "undervoltage", Level: LevelCritical,
+		Cause: Message{Key: "alert.undervoltage.cause"}, Impact: Message{Key: "alert.undervoltage.impact"}, NextStep: Message{Key: "alert.undervoltage.next"}}
+	if got := Evaluate(healthy(), AlertContext{Scheduled: []Alert{disk, raid, volt}}); len(got) != 0 {
+		t.Errorf("stored sampler findings reached the list: %+v", got)
+	}
+	// What the sampler cannot know is added: a newer release and the quiet
+	// hint of a job that failed three times.
+	release := Alert{ID: "update_available", Level: LevelInformational,
+		Cause:  Message{Key: "alert.update_available.cause", Params: map[string]any{"version": "0.2.0"}},
 		Impact: Message{Key: "alert.update_available.impact"}, NextStep: Message{Key: "alert.update_available.next"}}
-	got := Evaluate(withTemp(75), AlertContext{Scheduled: []Alert{scheduled, other}})
+	hint := Alert{ID: "monitor_check_failed:sensors", Level: LevelInformational,
+		Cause:  Message{Key: "alert.monitor_check_failed.sensors.cause"},
+		Impact: Message{Key: "alert.monitor_check_failed.sensors.impact"}, NextStep: Message{Key: "alert.monitor_check_failed.sensors.next"}}
+	got = Evaluate(healthy(), AlertContext{Scheduled: []Alert{release, hint}})
 	if len(got) != 2 {
-		t.Fatalf("merged alerts: %+v", got)
+		t.Fatalf("the findings the sampler cannot know were not added: %+v", got)
 	}
+	// Drive health shows once: a stored finding and the cache reading of the
+	// same drive are one alert, the stored one with its reading time.
+	drive := Alert{ID: "drive_health:nvme0n1", Level: LevelRelevant,
+		Cause:    Message{Key: "alert.drive_health.cause", Params: map[string]any{"drive": "nvme0n1", "read_at": "2027-01-01T12:00:00Z"}},
+		Impact:   Message{Key: "alert.drive_health.impact", Params: map[string]any{"drive": "nvme0n1", "read_at": "2027-01-01T12:00:00Z"}},
+		NextStep: Message{Key: "alert.drive_health.next", Params: map[string]any{"drive": "nvme0n1", "read_at": "2027-01-01T12:00:00Z"}}}
+	cacheAt := time.Date(2027, 1, 1, 13, 0, 0, 0, time.UTC)
+	got = Evaluate(healthy(), AlertContext{Drives: []string{"nvme0n1"}, DrivesAt: cacheAt, Scheduled: []Alert{drive}})
+	var drives []Alert
 	for _, a := range got {
-		if a.ID == "cpu_temperature" && a.Cause.Params["read_at"] != "2027-01-01T12:00:00Z" {
-			t.Errorf("the live alert was not replaced by the scheduled finding: %+v", a)
+		if a.ID == "drive_health:nvme0n1" {
+			drives = append(drives, a)
 		}
 	}
-	found := false
-	for _, a := range got {
-		if a.ID == "update_available" {
-			found = true
-		}
+	if len(drives) != 1 {
+		t.Fatalf("drive health shown %d times, want once: %+v", len(drives), got)
 	}
-	if !found {
-		t.Error("the scheduled finding without a live alert was not added")
+	if drives[0].Cause.Params["read_at"] != "2027-01-01T12:00:00Z" {
+		t.Errorf("the cache reading won over the stored finding: %+v", drives[0])
 	}
-	// A scheduled finding for a rule the live snapshot does not alert stays.
-	quiet := Evaluate(healthy(), AlertContext{Scheduled: []Alert{other}})
-	if len(quiet) != 1 || quiet[0].ID != "update_available" {
-		t.Errorf("healthy snapshot with a scheduled finding: %+v", quiet)
+	// The cache alone still alerts as before.
+	got = Evaluate(healthy(), AlertContext{Drives: []string{"nvme0n1"}, DrivesAt: cacheAt})
+	if len(got) != 1 || got[0].ID != "drive_health:nvme0n1" {
+		t.Errorf("the cache reading alone: %+v", got)
+	}
+	// The stored finding alone still alerts: it survives a restart, when the
+	// cache is empty.
+	got = Evaluate(healthy(), AlertContext{Scheduled: []Alert{drive}})
+	if len(got) != 1 || got[0].ID != "drive_health:nvme0n1" {
+		t.Errorf("the stored drive finding alone: %+v", got)
 	}
 	// While the plugin is off there are no scheduled findings: unchanged.
-	if plain := Evaluate(withTemp(75), AlertContext{}); len(plain) != 1 {
+	if plain := Evaluate(withTemp(95), AlertContext{}); len(plain) != 1 {
 		t.Errorf("without scheduled findings: %+v", plain)
 	}
 }
