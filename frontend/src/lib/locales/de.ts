@@ -2333,7 +2333,7 @@ export const deUi = {
   ownFolders: 'Ordner',
   ownFoldersHelp: 'Optional, bis zu 4. Nur nötig, wenn der Container Daten behalten oder lesen soll.',
   ownFolderInside: 'Pfad im Container',
-  ownFolderNew: 'Neuer Ordner',
+  ownFolderNew: 'Neuen Ordner erstellen',
   ownFolderExisting: 'Vorhandener Ordner',
   ownFolderWrite: 'Darf ändern und löschen',
   ownFolderWriteWarn: 'Dieses ungeprüfte Image kann alle Dateien in diesem Ordner ändern und löschen.',

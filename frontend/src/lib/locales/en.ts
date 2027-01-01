@@ -2321,7 +2321,7 @@ export const enUi: { [K in keyof typeof deUi]: string } = {
   ownFolders: 'Folders',
   ownFoldersHelp: 'Optional, up to 4. Only needed if the container is to keep or read data.',
   ownFolderInside: 'Path in the container',
-  ownFolderNew: 'New folder',
+  ownFolderNew: 'Create a new folder',
   ownFolderExisting: 'Existing folder',
   ownFolderWrite: 'May change and delete',
   ownFolderWriteWarn: 'This unchecked image can change and delete all files in this folder.',

@@ -3036,7 +3036,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `ownFolders` | Ordner | Folders |
 | `ownFoldersHelp` | Optional, bis zu 4. Nur nötig, wenn der Container Daten behalten oder lesen soll. | Optional, up to 4. Only needed if the container is to keep or read data. |
 | `ownFolderInside` | Pfad im Container | Path in the container |
-| `ownFolderNew` | Neuer Ordner | New folder |
+| `ownFolderNew` | Neuen Ordner erstellen | Create a new folder |
 | `ownFolderExisting` | Vorhandener Ordner | Existing folder |
 | `ownFolderWrite` | Darf ändern und löschen | May change and delete |
 | `ownFolderWriteWarn` | Dieses ungeprüfte Image kann alle Dateien in diesem Ordner ändern und löschen. | This unchecked image can change and delete all files in this folder. |
