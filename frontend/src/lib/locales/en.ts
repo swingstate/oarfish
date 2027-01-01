@@ -80,9 +80,6 @@ export const enUi: { [K in keyof typeof deUi]: string } = {
   cpuFreq: 'Clock',
   cpuFreqOfMax: '{current} of {max}',
   cpuGovernor: 'Governor',
-  cpuCores: 'Cores',
-  cpuLoadLong: 'Load (5 / 15 min)',
-  cpuNoFreq: 'The kernel reports no clock speed.',
 
   // ---- Memory ----
   memHeading: 'Memory',
@@ -98,7 +95,6 @@ export const enUi: { [K in keyof typeof deUi]: string } = {
   tempHeading: 'Temperature',
   tempNone: 'No temperature sensors found.',
   tempSoc: 'SoC / CPU',
-  tempSource: 'Source',
   tempSensorId: 'Sensor',
   'tempSource.thermal_zone': 'Thermal zone',
   'tempSource.hwmon': 'Hardware monitor',
@@ -107,8 +103,6 @@ export const enUi: { [K in keyof typeof deUi]: string } = {
   storageHeading: 'Storage',
   storageNone: 'No storage found.',
   storageUsedOf: '{used} of {total} used',
-  storageFree: 'Free',
-  storageFsType: 'File system',
 
   // ---- Files page (ADR 0017, F2) ----
   navFiles: 'Files',
@@ -700,6 +694,11 @@ export const enUi: { [K in keyof typeof deUi]: string } = {
 
   // ---- Network page (task N1) ----
   netPageLink: 'Details on the Network page',
+  stoPageLink: 'Details on the Storage page',
+  dashDriveSystem: 'System drive',
+  dashDrivePick: 'Choose the drive for this card',
+  dashDriveTitle: 'Drive shown',
+  dashDriveSave: 'Save',
   navNetwork: 'Network',
   networkTitle: 'Network',
   netPageInterfaces: 'Interfaces',
@@ -750,7 +749,6 @@ export const enUi: { [K in keyof typeof deUi]: string } = {
   // ---- Sparklines (text alternatives) ----
   sparkCpu: 'CPU usage over the last minutes, now {value}',
   sparkMemory: 'Memory in use over the last minutes, now {value}',
-  sparkTemperature: 'Temperature over the last minutes, now {value}',
   sparkNoData: 'No history yet',
 
   // ---- Device page ----
