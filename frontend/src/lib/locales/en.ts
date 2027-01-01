@@ -1980,6 +1980,13 @@ export const enUi: { [K in keyof typeof deUi]: string } = {
   // ---- Plugins: page "Erweiterungen", renderer, extension points (G8.3, ADR 0015 P5, P6) ----
   navPlugins: 'Extensions',
   plgIntro: 'Extensions come only from signed Oarfish releases.',
+  costPart: 'Part of Oarfish, not measurable on its own.',
+  costNow: 'Now: {memory} memory, {cpu} processor.',
+  costAbout: 'approx.',
+  costAbsent: 'not available',
+  costPerApp: 'Per app',
+  costContainers: 'Containers',
+  costPlugins: 'Extensions:',
   plgLoading: 'Reading the extensions …',
   plgLoadError: 'The extensions could not be loaded.',
   plgReload: 'Reload',

@@ -2811,6 +2811,13 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `setErrUnknown` | Das hat nicht geklappt. Laden Sie die Seite neu. | That did not work. Reload the page. |
 | `navPlugins` | Erweiterungen | Extensions |
 | `plgIntro` | Erweiterungen kommen nur aus signierten Oarfish-Releases. | Extensions come only from signed Oarfish releases. |
+| `costPart` | Teil von Oarfish, nicht einzeln messbar. | Part of Oarfish, not measurable on its own. |
+| `costNow` | Jetzt: {memory} Arbeitsspeicher, {cpu} Prozessor. | Now: {memory} memory, {cpu} processor. |
+| `costAbout` | ca. | approx. |
+| `costAbsent` | nicht vorhanden | not available |
+| `costPerApp` | Je App | Per app |
+| `costContainers` | Container | Containers |
+| `costPlugins` | Erweiterungen: | Extensions: |
 | `plgLoading` | Die Erweiterungen werden gelesen … | Reading the extensions … |
 | `plgLoadError` | Die Erweiterungen konnten nicht geladen werden. | The extensions could not be loaded. |
 | `plgReload` | Neu laden | Reload |

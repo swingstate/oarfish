@@ -9,6 +9,8 @@
   import AdminField from '../../AdminField.svelte';
   import Dialog from '../../Dialog.svelte';
   import GrantDialog from './GrantDialog.svelte';
+  import PluginCostLine from './PluginCostLine.svelte';
+  import { fetchUsage, type Usage } from '../../../lib/usage';
   import { withAdmin } from '../../../lib/admin.svelte';
   import { sectionHref } from '../../../lib/connectivity';
   import { loadFilesAvailable } from '../../../lib/files.svelte';
@@ -63,7 +65,25 @@
     if (r.ok) details[id] = r.value;
   }
 
-  onMount(() => void load());
+  // The live values: a second reading follows, because the processor share
+  // needs two.
+  let usage = $state<Usage | null>(null);
+  onMount(() => {
+    void load();
+    let again: ReturnType<typeof setTimeout> | undefined;
+    let alive = true;
+    const read = async (): Promise<void> => {
+      const u = await fetchUsage();
+      if (alive && u) usage = u;
+    };
+    void read().then(() => {
+      if (alive) again = setTimeout(() => void read(), 3000);
+    });
+    return () => {
+      alive = false;
+      clearTimeout(again);
+    };
+  });
 
   const stateTone = (s: string): Tone =>
     s === 'active' ? 'success' : s === 'failed' || s === 'incompatible' ? 'critical' : s === 'needs_approval' ? 'warning' : 'neutral';
@@ -154,6 +174,7 @@
                 <p data-testid="plg-reason-{p.id}">{msg('plgReason.' + p.reason)}</p>
               {/if}
             </div>
+            {#if p.state === 'active'}<PluginCostLine id={p.id} {usage} />{/if}
             {#if facts(p).length > 0}<KeyValueList lined items={facts(p)} />{/if}
             {#if message && message.id === p.id}
               <Notice tone={message.tone} role={message.tone === 'critical' ? 'alert' : 'status'}><p>{message.text}</p></Notice>
