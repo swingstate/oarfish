@@ -221,3 +221,11 @@ Ergänzung vom 1. Januar 2027 (M10, M11, D-C198): Die Seite bekommt drei Bereich
 
 The thresholds of M10 are no longer only the constants of `alerts.go`: CPU temperature and storage fill can be set in the settings dialog, within fixed bounds, stored in `monitor.json`. The live sampler and the scheduled checks use them while the plugin is active; else the constants apply.
 
+### Amendment 2027-01-01: the place of the history (M13, D-C204)
+
+The owner asked for the place of the history to be named and chosen, with the folder `oarfish-monitoring` as the default.
+
+- **Default.** The folder `oarfish-monitoring` in the folder of the service on the system drive. The file of the version before is moved there.
+- **Another drive.** A drive that Oarfish mounted and can write, and a folder at its top whose name a person may change. The service cannot write there (`ProtectSystem=strict`), and it does not get that right.
+- **A new root operation, as narrow as it can be.** `monitor.place_set` (administration mode) names a drive and a folder, never a path. `monitor.history_store` brings no member at all. Both are refused while the plugin is off. The worker of the class `monitor` reads the one history file of the service, decodes it strictly and writes what it decoded; it writes only into a folder that root made or owns and nobody else can write, and never onto a drive that is not mounted (ADR 0014 A4, catalogue 40).
+- **A copy.** The file on the system drive stays, so that a drive that is not there loses nothing. The drive gets it at the change of the day and at an orderly stop. Switching the history off removes both. A new place removes the file of the old one. A history that is on the chosen drive already is taken over when the service has none.

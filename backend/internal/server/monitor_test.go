@@ -19,6 +19,8 @@ type fakeMonitor struct {
 	runJob   monitor.JobID
 	runErr   error
 	setErr   error
+	place    monitor.Place
+	grant    string
 }
 
 func (f *fakeMonitor) History() monitor.HistoryData { return monitor.HistoryData{SchemaVersion: 1} }
@@ -136,4 +138,9 @@ func TestMonitorPageAndCheck(t *testing.T) {
 	m.setErr = monitor.ErrIntervalNotOffered
 	expect(t, f.do(req{method: http.MethodPost, path: "/api/v1/monitor/settings", session: &s, body: `{"jobs":[{"id":"sensors","on":true,"every_min":7}]}`}), http.StatusBadRequest, "invalid_request")
 	m.setErr = nil
+}
+
+func (m *fakeMonitor) SetPlace(_ context.Context, p monitor.Place, grant string) error {
+	m.place, m.grant = p, grant
+	return m.setErr
 }

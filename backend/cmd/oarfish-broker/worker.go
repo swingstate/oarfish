@@ -106,6 +106,8 @@ type workerClass struct {
 	// host: the updates of the operating system (ADR 0014, class os), with a
 	// vector of their own.
 	host bool
+	// caps: the capabilities of a class of the common vector; "" is none.
+	caps string
 }
 
 var workerTable = []workerClass{
@@ -159,6 +161,9 @@ var workerTable = []workerClass{
 	// journal reads log lines and masks them (ADR 0027). No network and no
 	// capability; the lines pass on the socket only.
 	{name: classJournal, runtimeMax: "20", strict: true, families: "AF_UNIX", noNetwork: true, mdwe: true, exec: journalProgram, stream: journalSocket, memoryMax: "128M"},
+	// monitor writes the history of the plugin monitor to a drive (ADR 0031
+	// M13). It writes below /mnt and needs to pass the modes there.
+	{name: classMonitor, runtimeMax: "60", strict: true, families: "AF_UNIX", noNetwork: true, mdwe: true, write: "/mnt", caps: "CAP_DAC_OVERRIDE", memoryMax: "64M"},
 	// os installs the updates of the operating system.
 	{name: classOS, runtimeMax: "7200", host: true},
 	// ssh starts and stops the SSH server over the system bus and writes the
@@ -238,7 +243,7 @@ func workerArgv(c workerClass) []string {
 	if install {
 		p("CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER CAP_FSETID CAP_SETGID CAP_SETUID CAP_SETFCAP CAP_MAC_ADMIN")
 	} else {
-		p("CapabilityBoundingSet=")
+		p("CapabilityBoundingSet=" + c.caps)
 	}
 	p("AmbientCapabilities=")
 	if c.strict {
@@ -811,7 +816,7 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 	case opTailscaleUse, opTailscaleInstall, opTailscaleRemove, opTailscaleAdopt, opTailscalePurge, opEngineInstall, opEngineRemove, opMemorySwitch,
 		opTailscaleLogin, opTailscaleUp, opTailscaleDown, opTailscaleLogout, opTailscaleShieldsDown, opTailscaleShieldsUp,
 		opFilesList, opFilesView, opFilesRead, opHostnameSet, opHostnameRevert,
-		opSharesAdd, opSharesRemove, opSharesMount, opSharesUnmount, opAppsListAccept, opOSCheck, opOSRefresh, opOSApply, opOSRepair:
+		opSharesAdd, opSharesRemove, opSharesMount, opSharesUnmount, opAppsListAccept, opMonitorPlaceSet, opMonitorHistoryStore, opOSCheck, opOSRefresh, opOSApply, opOSRepair:
 		keys = refusalKeys
 	case opFilesRoots:
 		keys = rootsResultKeys
@@ -973,6 +978,13 @@ func decodeResult(data []byte, cid, op, class string) (workerResult, error) {
 	if isHostnameOp(op) {
 		var s *string
 		if json.Unmarshal(m["refusal"], &s) != nil || s == nil || *s != refusalNone && !slices.Contains(hostnameRefusals, code(*s)) {
+			return workerResult{}, errResult
+		}
+		r.Refusal = *s
+	}
+	if isMonitorOp(op) {
+		var s *string
+		if json.Unmarshal(m["refusal"], &s) != nil || s == nil || *s != refusalNone && *s != string(codePlaceUnusable) && *s != string(codePlaceTaken) {
 			return workerResult{}, errResult
 		}
 		r.Refusal = *s
@@ -1228,6 +1240,8 @@ type workerRequest struct {
 	SSH *sshWork `json:"ssh,omitempty"`
 	// The operations on the network settings (ADR 0028 W3).
 	Network *networkWork `json:"network,omitempty"`
+	// The history of the plugin monitor (ADR 0031 M13).
+	Monitor *monitorWork `json:"monitor,omitempty"`
 	// Group: os.apply.
 	Group string `json:"group,omitempty"`
 	// Journal: journal.read (ADR 0027).
@@ -1570,7 +1584,7 @@ func (b *broker) awaitResult(req request, class workerClass, unit string) answer
 // there is none that counts.
 func (b *broker) awaitWorker(req request, class workerClass, unit string) (res workerResult, refusal code) {
 	wait := b.o.probeWait
-	if isControlOp(req.Op) || isHostnameOp(req.Op) || isStorageOp(req.Op) || isContainersOp(req.Op) || isShareOp(req.Op) || isAccountOp(req.Op) || isSSHOp(req.Op) || isNetworkSettingsOp(req.Op) || req.Op == opAppsListAccept {
+	if isControlOp(req.Op) || isHostnameOp(req.Op) || isStorageOp(req.Op) || isContainersOp(req.Op) || isShareOp(req.Op) || isAccountOp(req.Op) || isSSHOp(req.Op) || isNetworkSettingsOp(req.Op) || isMonitorOp(req.Op) || req.Op == opAppsListAccept {
 		wait = b.o.controlWait
 	}
 	deadline := time.Now().Add(wait)

@@ -42,6 +42,10 @@ type Config struct {
 	// of each of them, with the actor "scheduler".
 	Updates UpdateBroker
 	Audit   func(cid string, result brokerclient.Code)
+	// Places copies the history to a drive; DriveRoot is where drives are
+	// mounted (default /mnt).
+	Places    PlaceBroker
+	DriveRoot string
 	// DriveWarnings is the last reading of the drives that anybody made (the
 	// page Speicher too): the drives that warn, and when it was read.
 	DriveWarnings func() ([]string, time.Time)
@@ -83,6 +87,8 @@ type Service struct {
 	auto   autoRun
 	// hist is the bounded history (mu).
 	hist history
+	// stores are the copies to a drive in progress.
+	stores sync.WaitGroup
 
 	// ctx is canceled at the end of the service; the runs of the jobs derive
 	// from it.
@@ -136,6 +142,9 @@ func New(cfg Config) *Service {
 	}
 	if cfg.WriteFile == nil {
 		cfg.WriteFile = securefile.WriteAtomic
+	}
+	if cfg.DriveRoot == "" {
+		cfg.DriveRoot = "/mnt"
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	return &Service{cfg: cfg, ctx: ctx, cancel: cancel, manualAt: map[JobID]time.Time{}}
@@ -210,6 +219,7 @@ func (s *Service) stopRetryLocked() {
 // off or removing it clears them (stopLocked).
 func (s *Service) Close() {
 	s.cancel()
+	defer s.stores.Wait() // after the lock is given back
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	// An orderly stop writes the running day of the history.
@@ -339,6 +349,8 @@ type PageData struct {
 	History       bool      `json:"history"`
 	// Limits are the warning limits in force.
 	Limits metrics.Thresholds `json:"limits"`
+	// Place: where the history is kept.
+	Place Place `json:"place"`
 }
 
 // JobView is one job of the page with its checks.
@@ -369,7 +381,7 @@ func (s *Service) Page() PageData {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.loadLocked()
-	out := PageData{SchemaVersion: PageSchemaVersion, On: s.running, Jobs: []JobView{}, History: s.st.History, Limits: s.thresholdsLocked()}
+	out := PageData{SchemaVersion: PageSchemaVersion, On: s.running, Jobs: []JobView{}, History: s.st.History, Limits: s.thresholdsLocked(), Place: s.placeLocked()}
 	running := s.cfg.RunningVersion()
 	for _, d := range jobTable {
 		js := s.st.Jobs[d.id]

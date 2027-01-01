@@ -82,7 +82,7 @@ func TestOwnCheckNeedsBothPlugins(t *testing.T) {
 	}
 	answer := func(images string) {
 		r.onRun = func(r *rig) {
-			r.putResult(t, testCID, `{"v":1,"correlation_id":"`+testCID+`","op":"containers.own_check","class":"containers-sizes","code":"success","catalogue_version":39,"worker_version":"worker-34","refusal":"none","own_images":`+images+"}\n")
+			r.putResult(t, testCID, `{"v":1,"correlation_id":"`+testCID+`","op":"containers.own_check","class":"containers-sizes","code":"success","catalogue_version":40,"worker_version":"worker-34","refusal":"none","own_images":`+images+"}\n")
 		}
 	}
 	answer(`[{"name":"web","state":"newer"}]`)

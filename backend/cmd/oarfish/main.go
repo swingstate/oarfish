@@ -265,6 +265,7 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 		AppList: appList,
 		System:  broker,
 		Apps:    broker,
+		Places:  broker,
 		Updates: broker,
 		Audit: func(cid string, result brokerclient.Code) {
 			e := audit.Event{User: "scheduler", Action: audit.ContainerUpdated, Target: audit.PluginTarget("containers"), Result: audit.PackageResult(string(result)), CorrelationID: cid}

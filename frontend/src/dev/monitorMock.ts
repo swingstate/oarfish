@@ -63,9 +63,10 @@ export function installMonitorMock(name: string): boolean {
         return new Response(JSON.stringify({ schema_version: 1, code: 'success' }));
       }
       if (url.pathname === '/api/v1/monitor/settings' && init?.method === 'POST') {
-        const body = typeof init.body === 'string' ? (JSON.parse(init.body) as { jobs?: { id: string; on: boolean; every_min: number }[]; history?: boolean; limits?: typeof data.limits }) : {};
+        const body = typeof init.body === 'string' ? (JSON.parse(init.body) as { jobs?: { id: string; on: boolean; every_min: number }[]; history?: boolean; limits?: typeof data.limits; place?: typeof data.place }) : {};
         if (body.history !== undefined) data.history = body.history;
         if (body.limits !== undefined) data.limits = body.limits;
+        if (body.place !== undefined) data.place = body.place;
         for (const setting of body.jobs ?? []) {
           const job = data.jobs.find((j) => j.id === setting.id);
           if (job) {

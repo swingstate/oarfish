@@ -3,6 +3,8 @@
   import MonitorChart from './MonitorChart.svelte';
   import MonitorStorage from './MonitorStorage.svelte';
   import Dialog from '../../Dialog.svelte';
+  import { fetchOverview } from '../../../lib/drives';
+  import { driveTitles } from '../../../lib/driveNames.svelte';
   import FormMessage from '../../FormMessage.svelte';
   import Icon from '../../Icon.svelte';
   import { t, fmt, msg } from '../../../lib/i18n';
@@ -58,6 +60,17 @@
       draftLimits.storage_critical > draftLimits.storage_relevant &&
       draftLimits.storage_critical <= 99,
   );
+  // Where the history is kept: the system drive, or a folder on another drive
+  // that Oarfish mounted.
+  const historyFolder = 'oarfish-monitoring';
+  let draftPlace = $state({ drive: '', folder: historyFolder });
+  let mounted = $state<string[]>([]);
+  // Drives are named as everywhere a place is chosen.
+  let titles = $state<Record<string, string>>({});
+  const folderValid = $derived(draftPlace.drive === '' || /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(draftPlace.folder));
+  // The chosen drive stays in the list while it is not there.
+  const places = $derived([...new Set([...mounted, draftPlace.drive])].filter(Boolean).sort());
+  const placePath = $derived(draftPlace.drive ? `/mnt/${draftPlace.drive}/${draftPlace.folder}` : `/var/lib/oarfish/${historyFolder}`);
   let history = $state<MonitorHistory | null>(null);
   let span = $state<'day' | 'month'>('day');
   let chosen = $state<'temp' | 'fan' | 'memory'>('temp');
@@ -204,22 +217,42 @@
     draft = Object.fromEntries(jobs.map((j) => [j.id, { on: j.on, every_min: j.every_min }]));
     draftHistory = !!data?.history;
     draftLimits = { ...(data?.limits ?? defaultLimits) };
+    draftPlace = { ...(data?.place ?? { drive: '', folder: historyFolder }) };
+    void loadPlaces();
     saveError = '';
     settingsOpen = true;
   }
 
+  async function loadPlaces(): Promise<void> {
+    const answer = await fetchOverview();
+    const list = answer.ok ? answer.value.list : null;
+    if (!list) return;
+    titles = driveTitles(list);
+    const volumes = [...list.drives.flatMap((d) => d.volumes), ...list.arrays.flatMap((a) => (a.volume ? [a.volume] : []))];
+    mounted = volumes.flatMap((v) => (v.managed && v.mount.startsWith('/mnt/') && !v.read_only ? [v.mount.slice('/mnt/'.length)] : []));
+  }
+
   async function save(): Promise<void> {
+    const kept = data?.place ?? { drive: '', folder: historyFolder };
+    const moved = draftPlace.drive !== kept.drive || (draftPlace.drive !== '' && draftPlace.folder !== kept.folder);
+    const place = moved ? { drive: draftPlace.drive, folder: draftPlace.drive ? draftPlace.folder : historyFolder } : undefined;
     const jobs = (data?.jobs ?? []).map((j) => ({ id: j.id, on: draft[j.id]?.on ?? j.on, every_min: draft[j.id]?.every_min ?? j.every_min }));
     saving = true;
     saveError = '';
     const result = await withAdmin(
-      () => saveMonitorSettings(jobs, draftHistory, { ...draftLimits }),
+      () => saveMonitorSettings(jobs, draftHistory, { ...draftLimits }, place),
       (r) => !r.ok && r.code === 'admin_required',
     );
     saving = false;
     if (result === null) return; // the administration mode was closed
     if (!result.ok) {
-      saveError = result.retryAfter ? waitText(result.retryAfter) : t.monSaveError;
+      saveError = result.retryAfter
+        ? waitText(result.retryAfter)
+        : result.code === 'place_taken'
+          ? t.monPlaceTaken
+          : result.code === 'place_unusable'
+            ? t.monPlaceUnusable
+            : t.monSaveError;
       return;
     }
     settingsOpen = false;
@@ -353,6 +386,29 @@
       {t.monHistorySwitch}
     </label>
     <p class="secondary">{t.monHistoryHelp}</p>
+    <div class="place">
+      <label
+        >{t.monPlace}
+        <select
+          value={draftPlace.drive}
+          data-testid="mon-place"
+          onchange={(e) => (draftPlace = { drive: e.currentTarget.value, folder: e.currentTarget.value ? draftPlace.folder : historyFolder })}
+        >
+          <option value="">{t.monPlaceSystem}</option>
+          {#each places as name (name)}
+            <option value={name}>{titles[name] ?? name}</option>
+          {/each}
+        </select>
+      </label>
+      {#if draftPlace.drive}
+        <label>{t.monPlaceFolder}<input type="text" maxlength="64" spellcheck="false" autocapitalize="off" bind:value={draftPlace.folder} data-testid="mon-folder" /></label>
+      {/if}
+    </div>
+    {#if !folderValid}
+      <FormMessage tone="critical">{t.monPlaceInvalid}</FormMessage>
+    {:else}
+      <p class="secondary">{fmt('monPlacePath', { path: placePath })}{draftPlace.drive ? ` ${t.monPlaceCopy}` : ''}</p>
+    {/if}
     <fieldset class="limits">
       <legend>{t.monLimits}</legend>
       <label>{t.monLimitTempHint}<input type="number" min="40" max="89" bind:value={draftLimits.temp_relevant} /></label>
@@ -389,7 +445,7 @@
     {#if saveError}<FormMessage tone="critical">{saveError}</FormMessage>{/if}
     <div class="buttons">
       <button type="button" onclick={() => (settingsOpen = false)} disabled={saving}>{t.monCancel}</button>
-      <button type="button" class="primary" onclick={() => void save()} disabled={!limitsValid || saving}>{t.monSave}</button>
+      <button type="button" class="primary" onclick={() => void save()} disabled={!limitsValid || !folderValid || saving}>{t.monSave}</button>
     </div>
   </Dialog>
 {/if}
@@ -573,6 +629,16 @@
     height: 100%;
     background: var(--color-critical-fg);
     opacity: 1;
+  }
+  .place {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-3);
+  }
+  .place label {
+    display: grid;
+    gap: var(--space-1);
+    font-size: var(--text-sm);
   }
   .limits {
     display: grid;

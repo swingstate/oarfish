@@ -51,6 +51,8 @@ type fileState struct {
 	Jobs   map[JobID]*jobState `json:"jobs"`
 	// History: the person switched the recording on (ORB-MON-017).
 	History bool `json:"history,omitempty"`
+	// Place: where the history is kept (M13); absent means the system drive.
+	Place *Place `json:"place,omitempty"`
 	// Thresholds: limits the person set (ORB-MON-021); absent means the defaults.
 	Thresholds *metrics.Thresholds `json:"thresholds,omitempty"`
 }
