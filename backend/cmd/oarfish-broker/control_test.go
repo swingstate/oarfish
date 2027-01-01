@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -236,7 +237,10 @@ func TestShieldsIsKeptAndCarried(t *testing.T) {
 }
 
 // Bringing the shield up needs no grant and passes an inactive plugin and the
-// switch against plugins; it still needs a daemon Oarfish set up.
+// switch against plugins; it still needs a daemon Oarfish set up. The missing
+// grant is a deliberate exception (ADR 0012 A6 T-7; security review CWE-862):
+// with no live grant at all the core's own operation still runs, and the
+// person's one refuses.
 func TestShieldsUpIsTheCoresOwn(t *testing.T) {
 	r := controlRig(t, hostManaged)
 	if err := r.keepShield(true); err != nil {
@@ -250,6 +254,26 @@ func TestShieldsUpIsTheCoresOwn(t *testing.T) {
 	r.again()
 	if a := r.ask(t, shieldsDownLine()); a.Code != codePluginsDisabled {
 		t.Errorf("down with the switch: %+v", a)
+	}
+	// No administration mode open at all: no grant file is live.
+	r = controlRig(t, hostManaged)
+	names, err := os.ReadDir(r.grants)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range names {
+		if err := os.Remove(filepath.Join(r.grants, e.Name())); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r.answers(t, opTailscaleShieldsUp, "none", "")
+	if a := r.ask(t, shieldsUpLine()); a.Code != codeSuccess {
+		t.Errorf("up without any live grant: %+v", a)
+	}
+	r.again()
+	runs := len(r.runList())
+	if a := r.ask(t, shieldsDownLine()); a.Code != codeAdminRequired || len(r.runList()) != runs {
+		t.Errorf("down without a live grant: %+v", a)
 	}
 }
 

@@ -292,6 +292,16 @@ func (b *broker) tailscaleOp(c Caller, req request) answer {
 		return ""
 	}
 	var proof func() code
+	// closing skips the grant chain on purpose (ADR 0012 A6 T-7): the core
+	// brings the shield up on its own, at its start, after a change that was
+	// not confirmed, after a plugin change and in its keeper, where no person
+	// and no grant exist; requiring one would leave the shield down exactly
+	// then. A security review flagged the missing authorization (CWE-862);
+	// the exception stays deliberate because the direction is restrictive
+	// (shield up is more protection), the peer is the core's uid alone
+	// (SO_PEERCRED, policy.go), the ledger must hold a daemon Oarfish set up,
+	// and takeControlSlot rate-limits the operation.
+	// TestShieldsUpIsTheCoresOwn pins the behavior.
 	closing := req.Op == opTailscaleShieldsUp
 	if !read && !closing {
 		proof = func() code { return b.requireGrant(req) }
