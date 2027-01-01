@@ -223,7 +223,7 @@ func apiTarget(path string) audit.Target {
 		return audit.TargetDevice
 	case "/api/v1/storage", "/api/v1/storage/health", "/api/v1/storage/action", "/api/v1/storage/operation":
 		return audit.TargetStorage
-	case "/api/v1/monitor", "/api/v1/monitor/check", "/api/v1/monitor/settings":
+	case "/api/v1/monitor", "/api/v1/monitor/history", "/api/v1/monitor/check", "/api/v1/monitor/settings":
 		return audit.TargetMonitor
 	case "/api/v1/os", "/api/v1/os/action", "/api/v1/os/operation":
 		return audit.TargetOS

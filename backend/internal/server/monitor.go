@@ -8,6 +8,7 @@ import (
 
 	"github.com/swingstate/oarfish/backend/internal/audit"
 	"github.com/swingstate/oarfish/backend/internal/auth"
+	"github.com/swingstate/oarfish/backend/internal/metrics"
 	"github.com/swingstate/oarfish/backend/internal/monitor"
 )
 
@@ -15,7 +16,10 @@ import (
 // implements it.
 type MonitorSource interface {
 	Page() monitor.PageData
+	History() monitor.HistoryData
+	SetHistory(ctx context.Context, on bool) error
 	SetSettings(ctx context.Context, settings []monitor.JobSetting) error
+	SetLimits(ctx context.Context, limits metrics.Thresholds) error
 	RunNow(ctx context.Context, id monitor.JobID) error
 }
 
@@ -37,7 +41,7 @@ func WithMonitorSync(sync func(ctx context.Context)) Option {
 // pluginMonitor is the plugin that switches the page and the scheduler on.
 const pluginMonitor = "monitor"
 
-var errMonitorOff = apiError{Code: "plugin_inactive", Message: "Überwachung is switched off.", Recovery: "Switch on the plugin Überwachung."}
+var errMonitorOff = apiError{Code: "plugin_inactive", Message: "Monitoring is switched off.", Recovery: "Switch on the plugin Monitoring."}
 
 func (a *authAPI) monitorOn(ctx context.Context) bool {
 	return a.cfg.monitorActive != nil && a.cfg.monitorActive(ctx)
@@ -108,6 +112,15 @@ func (a *monitorAPI) check(w http.ResponseWriter, r *http.Request, s *auth.Sessi
 // setSettings applies the settings of the dialog: on/off per job and an
 // interval from the closed list. Changing them needs the administration mode,
 // as the setting of Files does; the change is recorded.
+// history answers the data of the charts (ORB-MON-017).
+func (a *monitorAPI) history(w http.ResponseWriter, r *http.Request, _ *auth.Session) {
+	if a.m == nil {
+		writeError(w, r, http.StatusServiceUnavailable, errMonitorOff)
+		return
+	}
+	writeJSON(w, http.StatusOK, a.m.History())
+}
+
 func (a *monitorAPI) setSettings(w http.ResponseWriter, r *http.Request, s *auth.Session) {
 	if a.m == nil {
 		writeError(w, r, http.StatusServiceUnavailable, errMonitorOff)
@@ -115,11 +128,15 @@ func (a *monitorAPI) setSettings(w http.ResponseWriter, r *http.Request, s *auth
 	}
 	var body struct {
 		Jobs []monitor.JobSetting `json:"jobs"`
+		// History: the switch of the recording; absent leaves it.
+		History *bool `json:"history"`
+		// Limits: the warning limits; absent leaves them.
+		Limits *metrics.Thresholds `json:"limits"`
 	}
 	if !decodePluginBody(w, r, &body, 4<<10) {
 		return
 	}
-	if len(body.Jobs) == 0 || len(body.Jobs) > len(monitor.JobIDs()) {
+	if len(body.Jobs) == 0 && body.History == nil && body.Limits == nil || body.Limits != nil && !body.Limits.Valid() || len(body.Jobs) > len(monitor.JobIDs()) {
 		writeError(w, r, http.StatusBadRequest, errInvalidRequest)
 		return
 	}
@@ -136,6 +153,12 @@ func (a *monitorAPI) setSettings(w http.ResponseWriter, r *http.Request, s *auth
 		return
 	}
 	err := a.m.SetSettings(r.Context(), body.Jobs)
+	if err == nil && body.History != nil {
+		err = a.m.SetHistory(r.Context(), *body.History)
+	}
+	if err == nil && body.Limits != nil {
+		err = a.m.SetLimits(r.Context(), *body.Limits)
+	}
 	switch {
 	case err == nil:
 		record(audit.Success)

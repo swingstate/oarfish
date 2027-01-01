@@ -9,7 +9,7 @@
 // the mocked session (session.ts answers only a 401 with session loss). Nothing
 // reaches a real service. The event stream is a silent stand-in for the same
 // reason. Not in the production build (vite.config.ts checks that).
-import { monitorOverview, monitorScenario, monitorScenarioNames } from '../lib/monitor.fixtures';
+import { monitorHistory, monitorOverview, monitorStorage, monitorScenario, monitorScenarioNames } from '../lib/monitor.fixtures';
 
 /** A unique string: the production build is checked for it. */
 export const devMockMarker = 'oarfish-dev-mock';
@@ -51,6 +51,7 @@ export function installMonitorMock(name: string): boolean {
       if (url.pathname === '/api/v1/monitor' && (!init?.method || init.method === 'GET')) {
         return new Response(JSON.stringify(data));
       }
+      if (url.pathname === '/api/v1/monitor/history') return new Response(JSON.stringify(monitorHistory(name)));
       if (url.pathname === '/api/v1/monitor/check' && init?.method === 'POST') {
         const body = typeof init.body === 'string' ? (JSON.parse(init.body) as { job?: string }) : {};
         const job = data.jobs.find((j) => j.id === body.job);
@@ -62,7 +63,9 @@ export function installMonitorMock(name: string): boolean {
         return new Response(JSON.stringify({ schema_version: 1, code: 'success' }));
       }
       if (url.pathname === '/api/v1/monitor/settings' && init?.method === 'POST') {
-        const body = typeof init.body === 'string' ? (JSON.parse(init.body) as { jobs?: { id: string; on: boolean; every_min: number }[] }) : {};
+        const body = typeof init.body === 'string' ? (JSON.parse(init.body) as { jobs?: { id: string; on: boolean; every_min: number }[]; history?: boolean; limits?: typeof data.limits }) : {};
+        if (body.history !== undefined) data.history = body.history;
+        if (body.limits !== undefined) data.limits = body.limits;
         for (const setting of body.jobs ?? []) {
           const job = data.jobs.find((j) => j.id === setting.id);
           if (job) {
@@ -72,6 +75,8 @@ export function installMonitorMock(name: string): boolean {
         }
         return new Response(JSON.stringify(data));
       }
+      const storage = monitorStorage(name, url.pathname);
+      if (storage) return storage;
       // Any other request to the service: not found, never a pass-through (see
       // the header comment). Non-api requests (assets) go on unchanged.
       if (url.pathname.startsWith('/api/')) {

@@ -33,6 +33,8 @@ type Snapshot struct {
 	Power Power `json:"power"`
 	// DiskIO is the traffic of the whole drives; null when it cannot be read.
 	DiskIO *DiskIO `json:"disk_io"`
+	// StorageLimits: set limits of the fill bars, absent for the defaults.
+	StorageLimits *StorageLimits `json:"storage_limits,omitempty"`
 }
 
 // CPU describes load, usage and frequency.

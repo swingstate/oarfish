@@ -153,6 +153,10 @@
     const found = target.id === 'containers' ? appsPage() : contributions('page', (c) => c.view !== undefined).find(({ plugin }) => plugin.id === target.id);
     return found ? { plugin: found.plugin, view: target.view } : null;
   });
+  // Monitoring is an area of Aktivität (D-C202); its plugin address leads there.
+  $effect(() => {
+    if (pluginView?.plugin.id === 'monitor') location.replace('#/activity/monitoring');
+  });
   // #/network/<id> opens the page Netzwerk with the tab of that plugin (D-C156).
   const sectionId = $derived(pluginView ? null : parseSectionHash(hash));
   const route = $derived(sectionId ? routes.find((r) => r.id === 'network')! : routeFromHash(hash, coreRoutes));
@@ -224,12 +228,6 @@
     {#snippet notice()}<UpdateNotice part="show" />{/snippet}
     {#if pluginView && backup && pluginView.plugin.id === 'backup'}
       <Lazy name="BackupPage" title={pluginName(backup.plugin)} props={{ title: pluginName(backup.plugin) }} />
-    {:else if pluginView && pluginView.plugin.id === 'monitor'}
-      <!-- The page of the plugin Überwachung is a compiled core page (contract
-           table C-8): the core renders it, no plugin process runs for it. -->
-      {#key pluginView.plugin.id}
-        <Lazy name="MonitorPage" title={pluginName(pluginView.plugin)} props={{ plugin: pluginView.plugin, view: pluginView.view }} />
-      {/key}
     {:else if pluginView}
       {#key pluginView.plugin.id}
         <Lazy name="PluginPage" title={pluginName(pluginView.plugin)} props={{ plugin: pluginView.plugin, view: pluginView.view }} />

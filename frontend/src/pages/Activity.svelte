@@ -4,16 +4,24 @@
   import PageHeader from '../components/PageHeader.svelte';
   import Changes from '../components/activity/Changes.svelte';
   import Journal from '../components/activity/Journal.svelte';
+  import Lazy from '../components/plugin/Lazy.svelte';
   import Processes from '../components/activity/Processes.svelte';
   import Services from '../components/activity/Services.svelte';
   import { activityTab, activityTabs, activityHash } from '../lib/activityTab';
   import { fmt, t } from '../lib/i18n';
+  import { contributions } from '../lib/plugins.svelte';
   import ActivityPower from './ActivityPower.svelte';
 
   // docs/UI.md, "Activity page": one tab at a time, each with its own address;
   // only the open tab reads anything.
   let hash = $state(location.hash);
-  const tab = $derived(activityTab(hash));
+  // The area Monitoring is there only while its plugin contributes it (D-C202).
+  const monitor = $derived(contributions('page', (c) => c.view !== undefined).find(({ plugin }) => plugin.id === 'monitor')?.plugin);
+  const shown = $derived(activityTabs.filter((id) => id !== 'monitoring' || monitor));
+  const tab = $derived.by(() => {
+    const asked = activityTab(hash);
+    return shown.includes(asked) ? asked : 'services';
+  });
   let failed = $state(0);
 
   onMount(() => {
@@ -22,14 +30,14 @@
     return () => window.removeEventListener('hashchange', onHash);
   });
 
-  const labels = $derived({ journal: t.actTabJournal, services: t.actServicesHeading, processes: t.actTabProcesses, changes: t.actTabChanges });
+  const labels = $derived({ journal: t.actTabJournal, services: t.actServicesHeading, processes: t.actTabProcesses, changes: t.actTabChanges, monitoring: t.actTabMonitoring });
 </script>
 
 <div class="page" data-testid="activity">
   <PageHeader title={t.activityTitle} />
   <div class="top">
     <ul class="areas" aria-label={t.activityTitle}>
-      {#each activityTabs as id (id)}
+      {#each shown as id (id)}
         <li><a href={activityHash[id]} aria-current={tab === id ? 'page' : undefined} data-testid="act-tab-{id}">
           {labels[id]}
           {#if id === 'services' && failed > 0}<span class="failed" title={fmt('actFilterFailed', { count: failed })}><Badge tone="critical">{failed}</Badge></span>{/if}
@@ -47,6 +55,8 @@
     <Processes />
   {:else if tab === 'changes'}
     <Changes />
+  {:else if tab === 'monitoring' && monitor}
+    <Lazy name="MonitorPage" props={{ plugin: monitor }} />
   {:else}
     <Services onfailed={(n) => (failed = n)} />
   {/if}

@@ -9,7 +9,7 @@ export interface MonitorCheck {
   id: string;
   state: string;
   at?: string;
-  params?: Record<string, string | number>;
+  params?: Record<string, string | number | Record<string, number>>;
 }
 
 export interface MonitorJob {
@@ -26,6 +26,30 @@ export interface MonitorPageData {
   schema_version: number;
   on: boolean;
   jobs: MonitorJob[];
+  /** The recording of the history is switched on. */
+  history?: boolean;
+  /** The warning limits in force. */
+  limits?: MonitorLimits;
+}
+
+export interface MonitorLimits {
+  temp_relevant: number;
+  temp_critical: number;
+  storage_relevant: number;
+  storage_critical: number;
+}
+
+export interface HistoryPoint {
+  at: string;
+  value: number;
+}
+
+export interface MonitorHistory {
+  on: boolean;
+  day: Record<string, HistoryPoint[]>;
+  month: Record<string, HistoryPoint[]>;
+  full_in_days: Record<string, number>;
+  limits: MonitorLimits;
 }
 
 export type MonitorAnswer<T> = { ok: true; value: T } | { ok: false; code: string; retryAfter: number | null };
@@ -67,14 +91,26 @@ export async function loadMonitor(fetchFn: typeof fetch = fetch): Promise<Monito
   }
 }
 
+/** The data of the charts; null when it cannot be had (the page works without). */
+export async function loadHistory(fetchFn: typeof fetch = fetch): Promise<MonitorHistory | null> {
+  try {
+    const res = await fetchFn('/api/v1/monitor/history', { cache: 'no-store', credentials: 'same-origin', signal: AbortSignal.timeout(20000) });
+    if (!res.ok) return null;
+    const data = (await res.json()) as MonitorHistory;
+    return data && typeof data.on === 'boolean' && data.day && data.month && data.limits ? data : null;
+  } catch {
+    return null;
+  }
+}
+
 /** "Jetzt prüfen": runs exactly this job now. */
 export function runMonitorCheck(job: string, fetchFn: typeof fetch = fetch): Promise<SendResult> {
   return postJSON('/api/v1/monitor/check', { job }, fetchFn, 30000);
 }
 
 /** Saves the settings of the dialog; the administration mode is asked by the caller. */
-export function saveMonitorSettings(jobs: { id: string; on: boolean; every_min: number }[], fetchFn: typeof fetch = fetch): Promise<SendResult> {
-  return postJSON('/api/v1/monitor/settings', { jobs }, fetchFn);
+export function saveMonitorSettings(jobs: { id: string; on: boolean; every_min: number }[], history?: boolean, limits?: MonitorLimits, fetchFn: typeof fetch = fetch): Promise<SendResult> {
+  return postJSON('/api/v1/monitor/settings', { jobs, ...(history === undefined ? {} : { history }), ...(limits === undefined ? {} : { limits }) }, fetchFn);
 }
 
 /** The interval of a job in words, from the closed list of the job. */

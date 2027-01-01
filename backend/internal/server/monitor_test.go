@@ -8,6 +8,7 @@ import (
 	"testing/fstest"
 
 	"github.com/swingstate/oarfish/backend/internal/clock"
+	"github.com/swingstate/oarfish/backend/internal/metrics"
 	"github.com/swingstate/oarfish/backend/internal/monitor"
 )
 
@@ -20,12 +21,18 @@ type fakeMonitor struct {
 	setErr   error
 }
 
+func (f *fakeMonitor) History() monitor.HistoryData { return monitor.HistoryData{SchemaVersion: 1} }
+
+func (f *fakeMonitor) SetHistory(context.Context, bool) error { return nil }
+
 func (f *fakeMonitor) Page() monitor.PageData { return f.page }
 
 func (f *fakeMonitor) SetSettings(ctx context.Context, settings []monitor.JobSetting) error {
 	f.settings = settings
 	return f.setErr
 }
+
+func (f *fakeMonitor) SetLimits(context.Context, metrics.Thresholds) error { return nil }
 
 func (f *fakeMonitor) RunNow(ctx context.Context, id monitor.JobID) error {
 	f.runJob = id
@@ -71,7 +78,7 @@ func TestMonitorRoutesNeedThePlugin(t *testing.T) {
 			expect(t, f.do(q), http.StatusConflict, "plugin_inactive")
 		}
 	}
-	if routes != 3 || asked < routes {
+	if routes != 4 || asked < routes {
 		t.Errorf("%d routes, asked %d times", routes, asked)
 	}
 	if m.runJob != "" || len(m.settings) != 0 {

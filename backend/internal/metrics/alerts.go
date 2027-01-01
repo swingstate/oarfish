@@ -64,6 +64,49 @@ type Alert struct {
 	NextStep Message `json:"next_step"`
 }
 
+// Thresholds are the warning limits a person may set in the settings of
+// Monitoring (ORB-MON-021). The constants above are the defaults.
+type Thresholds struct {
+	TempRelevant    float64 `json:"temp_relevant"`
+	TempCritical    float64 `json:"temp_critical"`
+	StorageRelevant float64 `json:"storage_relevant"`
+	StorageCritical float64 `json:"storage_critical"`
+}
+
+// DefaultThresholds are the limits while nothing else is set.
+func DefaultThresholds() Thresholds {
+	return Thresholds{CPUTemperatureRelevantC, CPUTemperatureCriticalC, StorageRelevantPercent, StorageCriticalPercent}
+}
+
+// Valid bounds the limits: a warning must not be switched off by a value the
+// hardware never reaches, and the critical one lies above the first.
+func (t Thresholds) Valid() bool {
+	return t.TempRelevant >= 40 && t.TempCritical > t.TempRelevant && t.TempCritical <= 90 &&
+		t.StorageRelevant >= 50 && t.StorageCritical > t.StorageRelevant && t.StorageCritical <= 99
+}
+
+// StorageLimits are the limits of the fill bars, sent with a snapshot only
+// when they are not the defaults.
+type StorageLimits struct {
+	Relevant float64 `json:"relevant"`
+	Critical float64 `json:"critical"`
+}
+
+func (c AlertContext) limits() Thresholds {
+	if c.Thresholds == nil {
+		return DefaultThresholds()
+	}
+	return *c.Thresholds
+}
+
+func (c AlertContext) storageLimits() *StorageLimits {
+	t, d := c.limits(), DefaultThresholds()
+	if t.StorageRelevant == d.StorageRelevant && t.StorageCritical == d.StorageCritical {
+		return nil
+	}
+	return &StorageLimits{t.StorageRelevant, t.StorageCritical}
+}
+
 // AlertContext carries what the rules need besides the snapshot.
 type AlertContext struct {
 	// SupportTier is the tier from device detection ("generic", "compatible", ...).
@@ -82,6 +125,8 @@ type AlertContext struct {
 	// live reading wins (corrected 2027-01-01). While the plugin is off there
 	// are none.
 	Scheduled []Alert
+	// Thresholds are the set limits; nil means the defaults.
+	Thresholds *Thresholds
 }
 
 // samplerRules are the ids of the rules the live sampler measures itself from
@@ -130,13 +175,15 @@ func Evaluate(s Snapshot, ctx AlertContext) []Alert {
 		scheduledIDs[f.ID] = true
 	}
 
+	limits := ctx.limits()
+
 	// 1. CPU temperature: the hottest sensor that stands for the processor.
 	if t, ok := hottestCPU(s.Temperatures); ok {
 		switch {
-		case t >= CPUTemperatureCriticalC:
-			add(leveled("cpu_temperature", LevelCritical, map[string]any{"celsius": round(t, 1), "threshold": CPUTemperatureCriticalC}))
-		case t >= CPUTemperatureRelevantC:
-			add(leveled("cpu_temperature", LevelRelevant, map[string]any{"celsius": round(t, 1), "threshold": CPUTemperatureRelevantC}))
+		case t >= limits.TempCritical:
+			add(leveled("cpu_temperature", LevelCritical, map[string]any{"celsius": round(t, 1), "threshold": limits.TempCritical}))
+		case t >= limits.TempRelevant:
+			add(leveled("cpu_temperature", LevelRelevant, map[string]any{"celsius": round(t, 1), "threshold": limits.TempRelevant}))
 		}
 	}
 
@@ -173,10 +220,10 @@ func Evaluate(s Snapshot, ctx AlertContext) []Alert {
 		}
 		var a Alert
 		switch {
-		case st.UsedPercent > StorageCriticalPercent:
-			a = leveled("storage_usage", LevelCritical, params(StorageCriticalPercent))
-		case st.UsedPercent > StorageRelevantPercent:
-			a = leveled("storage_usage", LevelRelevant, params(StorageRelevantPercent))
+		case st.UsedPercent > limits.StorageCritical:
+			a = leveled("storage_usage", LevelCritical, params(limits.StorageCritical))
+		case st.UsedPercent > limits.StorageRelevant:
+			a = leveled("storage_usage", LevelRelevant, params(limits.StorageRelevant))
 		default:
 			continue
 		}

@@ -215,7 +215,9 @@ func (s *Sampler) alertContext() AlertContext {
 }
 
 func (s *Sampler) publish(gen uint64, snap Snapshot) {
-	alerts := Evaluate(snap, s.alertContext())
+	ac := s.alertContext()
+	snap.StorageLimits = ac.storageLimits()
+	alerts := Evaluate(snap, ac)
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -279,7 +281,9 @@ func (s *Sampler) Once(ctx context.Context) (Frame, error) {
 	case <-timer.C():
 	}
 	snap := s.cfg.Collector.Collect(clock.Now())
-	f := Frame{Snapshot: snap, Alerts: Evaluate(snap, s.alertContext())}
+	ac := s.alertContext()
+	snap.StorageLimits = ac.storageLimits()
+	f := Frame{Snapshot: snap, Alerts: Evaluate(snap, ac)}
 	s.onceFrame, s.onceAt, s.onceCached = f, clock.Now(), true
 	return f, nil
 }

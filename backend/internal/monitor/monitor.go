@@ -81,6 +81,8 @@ type Service struct {
 	// auto is the memory of the automatic updates (autoMu).
 	autoMu sync.Mutex
 	auto   autoRun
+	// hist is the bounded history (mu).
+	hist history
 
 	// ctx is canceled at the end of the service; the runs of the jobs derive
 	// from it.
@@ -210,6 +212,10 @@ func (s *Service) Close() {
 	s.cancel()
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	// An orderly stop writes the running day of the history.
+	if s.running && s.st != nil && s.st.History {
+		s.stopHistoryLocked()
+	}
 	s.running = false
 	s.gen++
 	if s.timer != nil {
@@ -221,10 +227,7 @@ func (s *Service) Close() {
 
 // startLocked starts the scheduler (s.mu held).
 func (s *Service) startLocked() {
-	if !s.loaded {
-		s.st, s.lastWritten = loadState(s.cfg.Dir)
-		s.loaded = true
-	}
+	s.loadLocked()
 	s.running = true
 	s.gen++
 	// The start delay begins at the activation when the clock can already be
@@ -285,6 +288,44 @@ func (s *Service) Findings() []metrics.Alert {
 	return out
 }
 
+// ---- the warning limits -------------------------------------------------------
+
+func (s *Service) thresholdsLocked() metrics.Thresholds {
+	if s.st.Thresholds == nil || !s.st.Thresholds.Valid() {
+		return metrics.DefaultThresholds()
+	}
+	return *s.st.Thresholds
+}
+
+// Limits are the limits of the dashboard alerts: the set ones while the plugin
+// runs, else the defaults (ORB-MON-021).
+func (s *Service) Limits() metrics.Thresholds {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.running || !s.loaded {
+		return metrics.DefaultThresholds()
+	}
+	return s.thresholdsLocked()
+}
+
+// SetLimits stores the limits of the settings dialog.
+func (s *Service) SetLimits(ctx context.Context, t metrics.Thresholds) error {
+	if s.cfg.Active == nil || !s.cfg.Active(ctx) {
+		return ErrPluginOff
+	}
+	if !t.Valid() {
+		return ErrLimits
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.loadLocked()
+	if t != s.thresholdsLocked() {
+		s.st.Thresholds = &t
+		s.saveLocked(true)
+	}
+	return nil
+}
+
 // ---- the page -----------------------------------------------------------------
 
 // PageSchemaVersion is the version of the JSON layout of the page answers.
@@ -295,6 +336,9 @@ type PageData struct {
 	SchemaVersion int       `json:"schema_version"`
 	On            bool      `json:"on"`
 	Jobs          []JobView `json:"jobs"`
+	History       bool      `json:"history"`
+	// Limits are the warning limits in force.
+	Limits metrics.Thresholds `json:"limits"`
 }
 
 // JobView is one job of the page with its checks.
@@ -324,11 +368,8 @@ type CheckView struct {
 func (s *Service) Page() PageData {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if !s.loaded {
-		s.st, s.lastWritten = loadState(s.cfg.Dir)
-		s.loaded = true
-	}
-	out := PageData{SchemaVersion: PageSchemaVersion, On: s.running, Jobs: []JobView{}}
+	s.loadLocked()
+	out := PageData{SchemaVersion: PageSchemaVersion, On: s.running, Jobs: []JobView{}, History: s.st.History, Limits: s.thresholdsLocked()}
 	running := s.cfg.RunningVersion()
 	for _, d := range jobTable {
 		js := s.st.Jobs[d.id]
@@ -366,6 +407,7 @@ type JobSetting struct {
 var (
 	ErrUnknownJob         = errors.New("unknown job")
 	ErrIntervalNotOffered = errors.New("interval not offered")
+	ErrLimits             = errors.New("the warning limits are out of bounds")
 	ErrPluginOff          = errors.New("plugin is off")
 	ErrJobOff             = errors.New("job is off")
 	ErrBusy               = errors.New("a job is running")
@@ -387,10 +429,7 @@ func (s *Service) SetSettings(ctx context.Context, settings []JobSetting) error 
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if !s.loaded {
-		s.st, s.lastWritten = loadState(s.cfg.Dir)
-		s.loaded = true
-	}
+	s.loadLocked()
 	for _, setting := range settings {
 		d, ok := jobByID(setting.ID)
 		if !ok {
@@ -442,10 +481,7 @@ func (s *Service) RunNow(ctx context.Context, id JobID) error {
 		return ErrUnknownJob
 	}
 	s.mu.Lock()
-	if !s.loaded {
-		s.st, s.lastWritten = loadState(s.cfg.Dir)
-		s.loaded = true
-	}
+	s.loadLocked()
 	js := s.st.Jobs[d.id]
 	if !js.On {
 		s.mu.Unlock()
@@ -479,11 +515,11 @@ func (s *Service) runJob(ctx context.Context, d jobDef, now time.Time) {
 	if !s.running {
 		return
 	}
-	if !s.loaded {
-		s.st, s.lastWritten = loadState(s.cfg.Dir)
-		s.loaded = true
-	}
+	s.loadLocked()
 	js := s.st.Jobs[d.id]
+	if !out.postpone {
+		s.recordLocked(now, out.checks)
+	}
 	before := significantState(js)
 	every := d.defEveryOf(js)
 	if out.postpone {
@@ -541,5 +577,13 @@ func quietHint(id JobID, at time.Time) metrics.Alert {
 		Cause:    metrics.Message{Key: key + ".cause", Params: params},
 		Impact:   metrics.Message{Key: key + ".impact", Params: params},
 		NextStep: metrics.Message{Key: key + ".next", Params: params},
+	}
+}
+
+// loadLocked reads the state file once (s.mu held).
+func (s *Service) loadLocked() {
+	if !s.loaded {
+		s.st, s.lastWritten = loadState(s.cfg.Dir)
+		s.loaded = true
 	}
 }

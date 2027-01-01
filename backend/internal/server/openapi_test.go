@@ -71,6 +71,7 @@ var openAPISummaries = map[string]string{
 	"POST /api/v1/update/discard":   "Discard the downloaded release",
 	"POST /api/v1/update/channel":   "Choose the update channel",
 	"GET /api/v1/monitor":           "The checks of the plugin Überwachung and their state",
+	"GET /api/v1/monitor/history":   "The history of the checks",
 	"POST /api/v1/monitor/check":    "Run one check now",
 	"POST /api/v1/monitor/settings": "Change the settings of the checks",
 	"POST /api/v1/apps/check":       "Look for a new app list",

@@ -169,7 +169,7 @@ One branch and one pull request per stage, from the current `origin/main`; small
 
 ## Amendment 2027-01-01: history and page layout (stage M4)
 
-The owner accepted a second page design on 2027-01-01 (D-C198). It replaces the list of M5 and adds a bounded history, which M4 and "Not decided here" excluded. Nothing of this amendment is built. It is stage **M4** of the build plan, after M3, on its own branch and pull request; the release it ships in is not decided.
+The owner accepted a second page design on 2027-01-01 (D-C198). It replaces the list of M5 and adds a bounded history, which M4 and "Not decided here" excluded. It is stage **M4** of the build plan, after M3, on its own branch and pull request; it is built for `v0.1.0`.
 
 ### M10. A bounded history, off by default
 
@@ -204,3 +204,20 @@ The owner asked on 2027-01-01 to see what each plugin costs, with its course ove
 Das neue First-Party-Plugin „Überwachung" (Kennung `monitor`) prüft künftig nach einem Zeitplan — Oarfish, Betriebssystem, Apps, Laufwerke, Temperatur, Lüfter und Strom —, merkt sich das letzte Ergebnis und zeigt, was Aufmerksamkeit braucht. Es kommt mit `v0.1.0`, ist wie Files standardmäßig ausgeschaltet, und der Core läuft ohne es. Der Core bekommt genau einen Scheduler mit einer festen Job-Liste; Plugins selbst dürfen weiterhin keine Timer mitbringen. Automatische Updates gibt es nur für Apps aus der signierten App-Liste, je App abschaltbar und standardmäßig aus, nachts zwischen 3 und 5 Uhr, mit Rückweg wie heute; eigene Container bekommen nur den Hinweis „neue Version". Installieren bleibt überall ein Klick. Nichts davon ist bisher gebaut oder auf einem Gerät geprüft.
 
 Ergänzung vom 1. Januar 2027 (M10, M11, D-C198): Die Seite bekommt drei Bereiche (Hardware, Speicher, Updates und Software) und einen begrenzten Verlauf, der anfangs ausgeschaltet ist: 24 Stunden nur im Arbeitsspeicher und 30 Tage mit einem Wert je Tag auf der Karte.
+
+### As built (M4)
+
+- M10 to M12 are built as described. The history of M10 is read through `GET /api/v1/monitor/history` and switched with the member `history` of the settings route.
+- The page does not name a next run per area; it names the last run and, for automatic updates, the time window.
+- The memory tile shows the sum of the app containers. A course per single app is not recorded.
+- Not measured or tested on hardware yet: write volume of the history file and memory of the 24 hour ring (M9).
+
+### Amendment 2027-01-01: name and place (D-C202)
+
+- The plugin is called **Monitoring** in both languages. Its page is the area `#/activity/monitoring` of the page Aktivität; this replaces the place under Erweiterungen of M5 and M11. Contract table C-8 keeps the row of the view `overview`, which now leads there.
+- The part Speicher is grouped by drive or array, with the folders on each, the affected folders in words when a drive or array has a fault, and the SMART values per drive. It reads the routes of the page Speicher and one metrics snapshot.
+
+### Amendment 2027-01-01: warning limits (D-C203)
+
+The thresholds of M10 are no longer only the constants of `alerts.go`: CPU temperature and storage fill can be set in the settings dialog, within fixed bounds, stored in `monitor.json`. The live sampler and the scheduled checks use them while the plugin is active; else the constants apply.
+

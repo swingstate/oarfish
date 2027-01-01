@@ -1,8 +1,10 @@
 // Fixtures of the page Überwachung (ADR 0031 M5): the answers of
 // /api/v1/monitor in the shape of the service, for the development scenario
 // mode. All values are synthetic; no host name, user name or address appears.
-import type { MonitorCheck, MonitorJob, MonitorPageData } from './monitor.svelte';
+import type { MonitorCheck, MonitorHistory, MonitorJob, MonitorPageData } from './monitor.svelte';
 import type { PluginEntry, PluginsOverview } from './plugins.svelte';
+import { arrayUse, health as driveHealth, mirrored, storageServer } from './drives.fixtures';
+import { piMetrics, piSnapshot } from './metrics.fixtures';
 
 const at = '2027-01-01T12:00:00Z';
 const earlier = '2027-01-01T11:55:00Z';
@@ -30,7 +32,7 @@ function sensors(state: 'ok' | 'finding' | 'absent' | 'failed' = 'ok'): MonitorJ
             { id: 'temperature', state: state === 'finding' ? 'finding' : 'ok', at, params: { celsius: state === 'finding' ? 76 : 52 } },
             { id: 'fan', state: 'ok', at, params: { rpm: 2400 } },
             { id: 'power', state: 'ok', at },
-            { id: 'disk', state: state === 'finding' ? 'finding' : 'ok', at, params: { percent: state === 'finding' ? 91 : 41 } },
+            { id: 'disk', state: state === 'finding' ? 'finding' : 'ok', at, params: { percent: state === 'finding' ? 91 : 41, volumes: { '/': 41, '/srv/data': state === 'finding' ? 91 : 63 } } },
             { id: 'raid', state: 'ok', at, params: { arrays: 1 } },
           ];
   return job('sensors', 5, [5, 15, 60], checks, true, at);
@@ -72,7 +74,7 @@ function os(state: 'ok' | 'finding' | 'absent' | 'failed' | 'running' = 'ok'): M
 
 function apps(state: 'ok' | 'finding' | 'absent' | 'failed' = 'ok'): MonitorJob {
   const checks: MonitorCheck[] = [
-    { id: 'apps', state, at, params: state === 'finding' ? { apps: 3, faults: 1 } : undefined },
+    { id: 'apps', state, at, params: state === 'absent' || state === 'failed' ? undefined : { apps: 3, faults: state === 'finding' ? 1 : 0, memory_kib: 524288 } },
     { id: 'app_updates', state, at, params: state === 'finding' ? { count: 1 } : undefined },
   ];
   return job('apps', 5, [5, 15, 60], checks, true, at);
@@ -101,7 +103,40 @@ export function monitorScenario(name: string): MonitorPageData | null {
     'monitor-off-job': [sensors(), job('health', 360, [360, 1440], [{ id: 'drive_health', state: 'ok', at }], false, earlier), release(), applist(), os('running'), apps(), auto()],
   };
   const found = jobs[name];
-  return found ? { schema_version: 1, on: true, jobs: found } : null;
+  return found ? { schema_version: 1, on: true, history: name === 'monitor-ok' || name === 'monitor-finding', limits: { temp_relevant: 70, temp_critical: 80, storage_relevant: 85, storage_critical: 95 }, jobs: found } : null;
+}
+
+/** Synthetic history of a scenario that records one. */
+export function monitorHistory(name: string, now = Date.now()): MonitorHistory {
+  const on = monitorScenario(name)?.history === true;
+  const warm = name === 'monitor-finding';
+  const series = (count: number, stepMs: number, value: (i: number) => number) =>
+    Array.from({ length: count }, (_, i) => ({ at: new Date(now - (count - 1 - i) * stepMs).toISOString(), value: value(i) }));
+  const values = (count: number, stepMs: number) => ({
+    temp: series(count, stepMs, (i) => Math.round((warm ? 64 : 50) + 6 * Math.sin(i / 15) + (warm ? (i / count) * 10 : 0))),
+    fan: series(count, stepMs, (i) => Math.round(2300 + 250 * Math.sin(i / 15))),
+    memory: series(count, stepMs, (i) => Math.round(480000 + 40000 * Math.sin(i / 21))),
+    power: series(count, stepMs, () => 0),
+    raid: series(count, stepMs, () => 0),
+    drive: series(count, stepMs, (i) => (warm && i > count - 4 ? 1 : 0)),
+    apps: series(count, stepMs, (i) => (warm && i === count - 1 ? 1 : 0)),
+  });
+  return {
+    on,
+    day: on ? values(288, 5 * 60_000) : {},
+    month: on ? values(30, 86_400_000) : {},
+    full_in_days: on && warm ? { '/mnt/daten': 12 } : {},
+    limits: { temp_relevant: 70, temp_critical: 80, storage_relevant: 85, storage_critical: 95 },
+  };
+}
+
+/** The storage routes of a scenario: a system card and a mirrored pair, one drive ailing in the finding case. */
+export function monitorStorage(name: string, path: string): Response | null {
+  const warm = name === 'monitor-finding';
+  const snapshot = { ...piMetrics, storage: [...piSnapshot.storage, { ...arrayUse, used_percent: warm ? 91 : 63 }] };
+  if (path === '/api/v1/metrics') return new Response(JSON.stringify(snapshot));
+  const drives = [driveHealth({ name: 'nvme0n1', life_percent: 95, celsius: 53, spare_percent: 100, written_bytes: 4.2e12, hours: 2310, starts: 41, unsafe: 6, media_errors: 0 }), driveHealth({ name: 'nvme1n1', warning: warm, life_percent: 87, celsius: 49, media_errors: warm ? 12 : 0 })];
+  return storageServer(mirrored, mirrored, 'success', drives).reply(path);
 }
 
 /** The names of the scenarios of the page. */
@@ -111,16 +146,16 @@ export function monitorScenarioNames(): string[] {
 
 const monitorTexts = {
   de: {
-    'plg.monitor.name': 'Überwachung',
+    'plg.monitor.name': 'Monitoring',
     'plg.monitor.summary': 'Prüft Hardware, Laufwerke und Updates nach einem Zeitplan.',
-    'plg.monitor.why.system_read': 'Liest Temperatur, Lüfter, Strom, Plattenplatz, RAID-Zustand, Laufwerksgesundheit, den Zustand der Apps und den Stand der Updates.',
-    'plg.monitor.page.text': 'Die Überwachung öffnen Sie über die Seite Erweiterungen.',
+    'plg.monitor.why.system_read': 'Liest Temperatur, Lüfter, Strom, Speicherplatz, RAID-Zustand, Laufwerksgesundheit, den Zustand der Apps und den Stand der Updates.',
+    'plg.monitor.page.text': 'Das Monitoring öffnen Sie über die Seite Aktivität.',
   },
   en: {
     'plg.monitor.name': 'Monitoring',
     'plg.monitor.summary': 'Checks hardware, drives and updates on a schedule.',
     'plg.monitor.why.system_read': 'Reads temperature, fan, power, disk space, RAID state, drive health, the state of the apps and the state of updates.',
-    'plg.monitor.page.text': 'Open monitoring from the page Extensions.',
+    'plg.monitor.page.text': 'Open Monitoring from the page Activity.',
   },
 };
 

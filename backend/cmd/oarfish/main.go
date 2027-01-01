@@ -290,7 +290,8 @@ func run(addr, stateDir, cacheDir string, log *slog.Logger) error {
 		Collector: collector,
 		AlertContext: func() metrics.AlertContext {
 			drives, at := storage.Warnings()
-			return metrics.AlertContext{SupportTier: dev.Result().Support.Tier, Drives: drives, DrivesAt: at, Scheduled: mon.Findings()}
+			limits := mon.Limits()
+			return metrics.AlertContext{SupportTier: dev.Result().Support.Tier, Drives: drives, DrivesAt: at, Scheduled: mon.Findings(), Thresholds: &limits}
 		},
 	})
 

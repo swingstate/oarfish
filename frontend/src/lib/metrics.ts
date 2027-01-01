@@ -3,6 +3,8 @@
 // a malformed event must never crash the page.
 import { handleUnauthorized } from './session';
 
+import { setCapacityLimits } from './storage';
+
 export interface Load {
   one: number;
   five: number;
@@ -131,6 +133,8 @@ export interface DiskIO {
 
 /** One reading of the device (schema_version 1). Unknown values are null. */
 export interface Snapshot {
+  /** Set limits of the fill bars; absent for the defaults. */
+  storage_limits?: { relevant: number; critical: number };
   schema_version: number;
   collected_at: string;
   hostname: string | null;
@@ -441,7 +445,9 @@ function parseJSON(text: string): unknown {
 /** Parses the data of a `metrics` event. Returns null for anything malformed. */
 export function parseSnapshot(text: string): Snapshot | null {
   const v = parseJSON(text);
-  return isSnapshot(v) ? v : null;
+  if (!isSnapshot(v)) return null;
+    setCapacityLimits(v.storage_limits);
+    return v;
 }
 
 /** Parses the data of an `alerts` event. Returns null for anything malformed; a single invalid alert is dropped. */
@@ -467,6 +473,7 @@ export async function fetchMetrics(fetchFn: typeof fetch = fetch, timeoutMs = 80
     if (!res.ok) return { ok: false };
     const body: unknown = await res.json();
     if (!isSnapshot(body)) return { ok: false };
+    setCapacityLimits(body.storage_limits);
     const extra = body as unknown as Record<string, unknown>;
     if (!isDeviceSummary(extra.device) || !Array.isArray(extra.alerts) || !isHistory(extra.history)) return { ok: false };
     return {
