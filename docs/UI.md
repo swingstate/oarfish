@@ -817,7 +817,7 @@ Every step that changes something needs the administration mode. A refusal shows
 
 - **One row per check.** The four jobs of the closed job table (ADR 0031 M2) with their eight checks: Hardware-Werte (Temperatur, Lüfter, Strom, Plattenplatz, RAID-Zustand), Laufwerksgesundheit, Oarfish-Version (Neue Oarfish-Version) and App-Liste (Neue App-Liste). Each row shows the check's name, its state as text ("In Ordnung", "Hinweis", "Fehlgeschlagen", "Nicht vorhanden", "Noch nicht geprüft", and "Aus" while its job is off), the last run ("Zuletzt …" or "Noch nicht geprüft"), the interval, and the button "Jetzt prüfen". Finding and failed are also coloured, never colour alone. On a phone the rows wrap and the button stands under the text.
 - **Jetzt prüfen** runs the job's checks now: only while the job is on, not while another run is in progress, and at most one run per job a minute (the service answers `rate_limited` with `retry_after_seconds`; the button shows the wait). A manual run is possible before the start delay has ended.
-- **Settings dialog** ("Einstellungen", the core's modal `Dialog`): per job a switch and the interval from the job's closed choices (5/15/60 minutes, 6/24 hours, 24/168 hours, 1/3/7/14/30 days). The dialog works on a copy; cancel leaves the loaded state untouched. Saving needs the administration mode (the core's password dialog first) and is audited.
+- **Settings dialog** ("Einstellungen", the core's modal `Dialog`): per job a switch whose label is the job name alone (the intro sentence carries the meaning, corrected 2027-01-01) and the interval from the job's closed choices (5/15/60 minutes, 6/24 hours, 24/168 hours, 1/3/7/14/30 days). The dialog works on a copy; cancel leaves the loaded state untouched. Saving needs the administration mode (the core's password dialog first) and is audited.
 - **Findings** stand in the dashboard alerts, not on this page; an alert from a scheduled check shows an extra line "Gemessen …" with the time of the reading (`AlertItem.svelte`, [DASHBOARD.md](DASHBOARD.md)).
 
 **Status.** Tested in jsdom (`MonitorPage.test.ts`, fourteen tests, including every scenario of the scenario mode) and on the service side with an injected clock (`backend/internal/monitor/monitor_test.go`). Viewed as screenshots from headless Chrome on one Mac against the scenario mode, at 1280 and 390 CSS pixels, light and dark, including the settings dialog. Not checked: a device, a real service, Safari, Firefox, a screen reader, forced colours.
@@ -940,7 +940,6 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `monSettings` | Einstellungen | Settings |
 | `monSettingsTitle` | Einstellungen der Überwachung | Monitoring settings |
 | `monSettingsIntro` | Wählen Sie je Bereich, ob er regelmäßig prüft und wie oft. | Choose for each area whether it checks regularly and how often. |
-| `monJobOn` | Regelmäßig prüfen | Check regularly |
 | `monEveryLabel` | Intervall | Interval |
 | `monSave` | Speichern | Save |
 | `monCancel` | Abbrechen | Cancel |
