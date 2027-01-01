@@ -115,7 +115,7 @@
             <input type="checkbox" checked={!!row.auto} onclick={(e) => { e.preventDefault(); onauto?.(!row.auto); }} data-testid="apps-auto" />
             <span>{t.appsAuto}</span>
           </label>
-          <p class="help">{t.appsAutoText} <a href="#/x/monitor/overview">{t.appsAutoSchedule}</a></p>
+          <p class="help">{t.appsAutoText} <a href="#/activity/monitoring">{t.appsAutoSchedule}</a></p>
           {#if row.held}<p class="help" data-testid="apps-auto-held">{t.appsAutoHeld}</p>{/if}
         {/if}
       {/if}

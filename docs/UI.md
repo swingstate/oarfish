@@ -970,13 +970,13 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `monAutoWindow` | nachts zwischen 3 und 5 Uhr | at night between 3 and 5 |
 | `monView` | Ansehen | View |
 | `monSettings` | Einstellungen | Settings |
-| `monSettingsTitle` | Einstellungen der Überwachung | Monitoring settings |
+| `monSettingsTitle` | Einstellungen des Monitorings | Monitoring settings |
 | `monSettingsIntro` | Wählen Sie je Bereich, ob er regelmäßig prüft und wie oft. | Choose for each area whether it checks regularly and how often. |
 | `monEveryLabel` | Intervall | Interval |
 | `monSave` | Speichern | Save |
 | `monCancel` | Abbrechen | Cancel |
 | `monSaveError` | Die Einstellungen konnten nicht gespeichert werden. | The settings could not be saved. |
-| `monLoadError` | Die Überwachung konnte nicht geladen werden. | Monitoring could not be loaded. |
+| `monLoadError` | Das Monitoring konnte nicht geladen werden. | Monitoring could not be loaded. |
 | `monRunError` | Die Prüfung konnte nicht gestartet werden. | The check could not be started. |
 | `monRunning` | Prüft … | Checking … |
 | `monRunNow` | Jetzt prüfen | Check now |
@@ -2439,6 +2439,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `actShowMore` | Mehr anzeigen | Show more |
 | `actTabProcesses` | Prozesse | Processes |
 | `actTabChanges` | Änderungen | Changes |
+| `actTabMonitoring` | Monitoring | Monitoring |
 | `actFilter.inactive` | Inaktiv | Inactive |
 | `actOwner` | Gehört zu | Belongs to |
 | `actUser` | Benutzer | User |

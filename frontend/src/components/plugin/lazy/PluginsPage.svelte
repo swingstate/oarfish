@@ -136,7 +136,7 @@
   }
   /** Where "Öffnen" leads: the plugin's own pages, else its part of the page Netzwerk. */
   function openTargets(p: PluginEntry): string[] {
-    const pages = p.contributions.filter((c) => c.point === 'page').map((c) => (p.id === 'files' ? '#/files' : `#/x/${p.id}/${c.view}`));
+    const pages = p.contributions.filter((c) => c.point === 'page').map((c) => (p.id === 'files' ? '#/files' : p.id === 'monitor' ? '#/activity/monitoring' : `#/x/${p.id}/${c.view}`));
     if (pages.length > 0) return pages;
     return p.contributions.some((c) => c.point === 'section' && c.page === 'network') ? [sectionHref(p.id)] : [];
   }

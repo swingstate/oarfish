@@ -1,13 +1,11 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import PageHeader from '../../PageHeader.svelte';
-  import { isPhone } from '../../../lib/phone.svelte';
   import MonitorChart from './MonitorChart.svelte';
   import Dialog from '../../Dialog.svelte';
   import FormMessage from '../../FormMessage.svelte';
   import { t, fmt, msg } from '../../../lib/i18n';
   import { formatBytes, formatDateTime } from '../../../lib/format';
-  import { pluginName, type PluginEntry } from '../../../lib/plugins.svelte';
+  import type { PluginEntry } from '../../../lib/plugins.svelte';
   import { waitText } from '../../../lib/authErrors';
   import { withAdmin } from '../../../lib/admin.svelte';
   import {
@@ -24,17 +22,15 @@
     type MonitorJob,
   } from '../../../lib/monitor.svelte';
 
-  // The page of the plugin Überwachung, #/x/monitor/overview (ADR 0031 M5 and
-  // M11, ORB-MON-008, -019): a compiled core page under Erweiterungen, no menu
-  // entry of its own. Three areas (Hardware, Speicher, Updates und Software),
-  // each with its last run and one "Jetzt prüfen"; the intervals and the
-  // switch of the history stand in a dialog. The data comes from the routes of
-  // the core; no plugin process runs for this page.
+  // The area Monitoring of the page Aktivität, #/activity/monitoring (ADR 0031
+  // M5 and M11, D-C200, ORB-MON-008, -019). Three parts (Hardware, Speicher,
+  // Updates und Software), each with its last run and one "Jetzt prüfen"; the
+  // intervals and the switch of the history stand in a dialog. The data comes
+  // from the routes of the core; no plugin process runs for it.
   interface Props {
     plugin: PluginEntry;
-    view: string;
   }
-  let { plugin }: Props = $props();
+  let { }: Props = $props();
 
   let loading = $state(true);
   let loadError = $state(false);
@@ -242,25 +238,20 @@
   {/if}
 {/snippet}
 
-<!-- The controls of the head stand left of the user menu, which is top right on
-     every page; on a phone they get their own row below the bar. -->
-{#snippet controls()}
-    <span class="pill" data-testid="mon-hints">{fmt('monHints', { n: hints })}</span>
-    <span class="pill" data-testid="mon-good">{fmt('monGood', { n: good })}</span>
-    {#if data?.history}
-      <span class="range" role="group" aria-label={t.monRange}>
-        <button type="button" aria-pressed={span === 'day'} onclick={() => (span = 'day')}>{t.monRangeDay}</button>
-        <button type="button" aria-pressed={span === 'month'} onclick={() => (span = 'month')}>{t.monRangeMonth}</button>
-      </span>
-    {/if}
-    <button type="button" onclick={openSettings}>{t.monSettings}</button>
-{/snippet}
-
-<PageHeader title={pluginName(plugin)} aside={data && !isPhone() ? controls : undefined} />
-
-<div class="page">
-  {#if data && isPhone()}<div class="top">{@render controls()}</div>{/if}
-  <p class="back"><a href="#/plugins">{t.plgBackToList}</a></p>
+<div class="page fill">
+  {#if data}
+    <div class="top">
+      <span class="pill" data-testid="mon-hints">{fmt('monHints', { n: hints })}</span>
+      <span class="pill" data-testid="mon-good">{fmt('monGood', { n: good })}</span>
+      {#if data?.history}
+        <span class="range" role="group" aria-label={t.monRange}>
+          <button type="button" aria-pressed={span === 'day'} onclick={() => (span = 'day')}>{t.monRangeDay}</button>
+          <button type="button" aria-pressed={span === 'month'} onclick={() => (span = 'month')}>{t.monRangeMonth}</button>
+        </span>
+      {/if}
+      <button type="button" onclick={openSettings}>{t.monSettings}</button>
+    </div>
+  {/if}
 
   {#if loading && !data}
     <p role="status" class="secondary">{t.plgPartLoading}</p>
@@ -407,6 +398,9 @@
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-2);
   }
+  .top {
+    justify-content: flex-end;
+  }
   .top,
   .area-head,
   .tile-head,
@@ -415,10 +409,6 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-2);
-  }
-  .back {
-    margin: 0;
-    font-size: var(--text-sm);
   }
   .secondary {
     color: var(--color-text-secondary);

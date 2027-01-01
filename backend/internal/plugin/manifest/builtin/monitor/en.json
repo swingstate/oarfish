@@ -2,5 +2,5 @@
   "plg.monitor.name": "Monitoring",
   "plg.monitor.summary": "Checks hardware, drives and updates on a schedule and shows what needs attention.",
   "plg.monitor.why.system_read": "Reads temperature, fan, power, disk space, RAID state, drive health, the state of the apps and the state of updates.",
-  "plg.monitor.page.text": "Open monitoring from the page Extensions."
+  "plg.monitor.page.text": "Open Monitoring from the page Activity."
 }

@@ -135,16 +135,16 @@ export function monitorScenarioNames(): string[] {
 
 const monitorTexts = {
   de: {
-    'plg.monitor.name': 'Überwachung',
+    'plg.monitor.name': 'Monitoring',
     'plg.monitor.summary': 'Prüft Hardware, Laufwerke und Updates nach einem Zeitplan.',
     'plg.monitor.why.system_read': 'Liest Temperatur, Lüfter, Strom, Speicherplatz, RAID-Zustand, Laufwerksgesundheit, den Zustand der Apps und den Stand der Updates.',
-    'plg.monitor.page.text': 'Die Überwachung öffnen Sie über die Seite Erweiterungen.',
+    'plg.monitor.page.text': 'Das Monitoring öffnen Sie über die Seite Aktivität.',
   },
   en: {
     'plg.monitor.name': 'Monitoring',
     'plg.monitor.summary': 'Checks hardware, drives and updates on a schedule.',
     'plg.monitor.why.system_read': 'Reads temperature, fan, power, disk space, RAID state, drive health, the state of the apps and the state of updates.',
-    'plg.monitor.page.text': 'Open monitoring from the page Extensions.',
+    'plg.monitor.page.text': 'Open Monitoring from the page Activity.',
   },
 };
 

@@ -17,7 +17,7 @@ vi.mock('../../../lib/admin.svelte', () => ({
 const plugin = {
   id: 'monitor',
   name_key: 'plg.monitor.name',
-  texts: { de: { 'plg.monitor.name': 'Überwachung' }, en: { 'plg.monitor.name': 'Monitoring' } },
+  texts: { de: { 'plg.monitor.name': 'Monitoring' }, en: { 'plg.monitor.name': 'Monitoring' } },
 } as unknown as PluginEntry;
 
 function serve(scenario: string, checkStatus = 200): void {
@@ -48,7 +48,7 @@ afterEach(() => {
 
 test('the three areas show every check, each area with its last run and one button', async () => {
   serve('monitor-ok');
-  render(MonitorPage, { plugin, view: 'overview' });
+  render(MonitorPage, { plugin });
   await vi.waitFor(() => expect(screen.getByText('Temperatur')).toBeTruthy());
   for (const area of ['Hardware', 'Speicher', 'Updates und Software']) {
     expect(screen.getByRole('heading', { name: area })).toBeTruthy();
@@ -66,7 +66,7 @@ test('the three areas show every check, each area with its last run and one butt
 
 test('the history draws the chosen series with its thresholds and both ranges', async () => {
   serve('monitor-finding');
-  render(MonitorPage, { plugin, view: 'overview' });
+  render(MonitorPage, { plugin });
   await vi.waitFor(() => expect(screen.getByRole('img', { name: /^Verlauf Temperatur/ })).toBeTruthy());
   expect(screen.getByText('Hinweis ab 70 °C')).toBeTruthy();
   expect(screen.getByText('kritisch ab 80 °C')).toBeTruthy();
@@ -80,7 +80,7 @@ test('the history draws the chosen series with its thresholds and both ranges', 
 
 test('without a history there is no range and no chart, and the page says how to switch it on', async () => {
   serve('monitor-never');
-  render(MonitorPage, { plugin, view: 'overview' });
+  render(MonitorPage, { plugin });
   await vi.waitFor(() => expect(screen.getByText(/Der Verlauf ist aus/)).toBeTruthy());
   expect(screen.queryByRole('button', { name: '30 Tage' })).toBeNull();
   expect(vi.mocked(fetch).mock.calls.some(([u]) => String(u).includes('/history'))).toBe(false);
@@ -88,7 +88,7 @@ test('without a history there is no range and no chart, and the page says how to
 
 test('what is not there says nicht vorhanden, never in Ordnung', async () => {
   serve('monitor-absent');
-  render(MonitorPage, { plugin, view: 'overview' });
+  render(MonitorPage, { plugin });
   await vi.waitFor(() => expect(screen.getAllByText('Nicht vorhanden').length).toBeGreaterThan(0));
   const row = screen.getByText('Lüfter').closest('li');
   expect(row?.textContent).toContain('Nicht vorhanden');
@@ -97,17 +97,17 @@ test('what is not there says nicht vorhanden, never in Ordnung', async () => {
 
 test('a finding and a failed check show their state', async () => {
   serve('monitor-finding');
-  render(MonitorPage, { plugin, view: 'overview' });
+  render(MonitorPage, { plugin });
   await vi.waitFor(() => expect(screen.getAllByText('Hinweis').length).toBeGreaterThan(0));
   serve('monitor-failed');
   cleanup();
-  render(MonitorPage, { plugin, view: 'overview' });
+  render(MonitorPage, { plugin });
   await vi.waitFor(() => expect(screen.getAllByText('Fehlgeschlagen').length).toBeGreaterThan(0));
 });
 
 test('Jetzt prüfen runs the jobs of its area and locks the button for a minute', async () => {
   serve('monitor-ok');
-  render(MonitorPage, { plugin, view: 'overview' });
+  render(MonitorPage, { plugin });
   await vi.waitFor(() => expect(screen.getAllByText('Jetzt prüfen').length).toBe(3));
   (screen.getByTestId('mon-run-hardware') as HTMLButtonElement).click();
   await vi.waitFor(() => expect((screen.getByTestId('mon-run-hardware') as HTMLButtonElement).textContent).not.toContain('Jetzt prüfen'));
@@ -119,7 +119,7 @@ test('Jetzt prüfen runs the jobs of its area and locks the button for a minute'
 
 test('a job that is off shows Aus and is not run', async () => {
   serve('monitor-off-job');
-  render(MonitorPage, { plugin, view: 'overview' });
+  render(MonitorPage, { plugin });
   await vi.waitFor(() => expect(screen.getByText('Aus')).toBeTruthy());
   (screen.getByTestId('mon-run-storage') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([u]) => String(u).includes('/api/v1/monitor/check'))).toBe(true));
@@ -129,10 +129,10 @@ test('a job that is off shows Aus and is not run', async () => {
 
 test('the settings dialog lists the jobs with their intervals', async () => {
   serve('monitor-ok');
-  render(MonitorPage, { plugin, view: 'overview' });
+  render(MonitorPage, { plugin });
   await vi.waitFor(() => expect(screen.getByText('Temperatur')).toBeTruthy());
   (screen.getByText('Einstellungen') as HTMLButtonElement).click();
-  await vi.waitFor(() => expect(screen.getByText('Einstellungen der Überwachung')).toBeTruthy());
+  await vi.waitFor(() => expect(screen.getByText('Einstellungen des Monitorings')).toBeTruthy());
   // The checkbox labels are the job names only; the intro sentence carries
   // the meaning (corrected 2027-01-01).
   expect(screen.getByLabelText('Verlauf aufzeichnen')).toBeTruthy();
@@ -144,8 +144,8 @@ test('the settings dialog lists the jobs with their intervals', async () => {
 
 test('a failed load says so', async () => {
   vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 500 })));
-  render(MonitorPage, { plugin, view: 'overview' });
-  await vi.waitFor(() => expect(screen.getByText('Die Überwachung konnte nicht geladen werden.')).toBeTruthy());
+  render(MonitorPage, { plugin });
+  await vi.waitFor(() => expect(screen.getByText('Das Monitoring konnte nicht geladen werden.')).toBeTruthy());
 });
 
 // ---- the development scenario mode (ADR 0031 M1, docs/DEVELOPMENT.md) ---------
@@ -169,7 +169,7 @@ describe('monitor scenario mode', () => {
       const realES = window.EventSource;
       try {
         expect(installMonitorMock(name)).toBe(true);
-        render(MonitorPage, { plugin, view: 'overview' });
+        render(MonitorPage, { plugin });
         await vi.waitFor(() => expect(screen.getByText('Temperatur')).toBeTruthy());
         expect(screen.getAllByText('Jetzt prüfen').length).toBeGreaterThan(0);
       } finally {

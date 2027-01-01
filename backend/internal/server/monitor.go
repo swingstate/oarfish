@@ -39,7 +39,7 @@ func WithMonitorSync(sync func(ctx context.Context)) Option {
 // pluginMonitor is the plugin that switches the page and the scheduler on.
 const pluginMonitor = "monitor"
 
-var errMonitorOff = apiError{Code: "plugin_inactive", Message: "Überwachung is switched off.", Recovery: "Switch on the plugin Überwachung."}
+var errMonitorOff = apiError{Code: "plugin_inactive", Message: "Monitoring is switched off.", Recovery: "Switch on the plugin Monitoring."}
 
 func (a *authAPI) monitorOn(ctx context.Context) bool {
 	return a.cfg.monitorActive != nil && a.cfg.monitorActive(ctx)
