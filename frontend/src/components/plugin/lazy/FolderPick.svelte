@@ -64,7 +64,8 @@
   {:else if error}
     <p class="help" role="alert">{error}</p>
   {:else if names.length === 0}
-    <p class="help">{drive === '' ? t.ownPickNoDrive : t.ownPickEmpty}</p>
+    <!-- Inside a chosen folder an empty list needs no word: the folder is set. -->
+    {#if path === ''}<p class="help">{drive === '' ? t.ownPickNoDrive : t.ownPickEmpty}</p>{/if}
   {:else}
     <ul>
       {#each names as name (name)}
@@ -86,7 +87,7 @@
   dl {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
-    align-items: center;
+    align-items: baseline;
     gap: var(--space-2) var(--space-3);
     margin: 0;
   }
@@ -104,6 +105,11 @@
     min-width: 0;
     margin: 0;
     overflow-wrap: anywhere;
+  }
+
+  /* The two buttons of the drive and the folder are as wide as each other. */
+  dd button {
+    flex: 1;
   }
 
   .strong {

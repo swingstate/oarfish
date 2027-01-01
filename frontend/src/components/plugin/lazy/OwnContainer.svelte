@@ -173,11 +173,12 @@
           <legend>{t.ownFolders}</legend>
           <p class="help">{t.ownFoldersHelp}</p>
           {#each spec.folders as f, i (f)}
-            <div class="folder" role="group" aria-label={f.existing ? t.ownFolderExisting : t.ownFolderNew}>
-              <div class="row">
-                <label class="small wide"><span><strong>{f.existing ? t.ownFolderExisting : t.ownFolderNew}</strong> · {t.ownFolderInside}</span><input type="text" bind:value={f.inside} placeholder="/data" autocapitalize="off" spellcheck="false" aria-invalid={f.inside === '' || insideValid(f.inside) ? undefined : 'true'} data-testid="own-folder-inside" /></label>
+            <div class="folder" role="group" aria-labelledby="{id}-folder-{i}">
+              <div class="head">
+                <span id="{id}-folder-{i}"><strong>{fmt('ownFolderNumber', { n: i + 1 })}</strong> · {f.existing ? t.ownFolderExisting : t.ownFolderNew}</span>
                 <button type="button" onclick={() => spec.folders.splice(i, 1)}>{t.appsRemove}</button>
               </div>
+              <label class="small"><span>{t.ownFolderInside}</span><input type="text" bind:value={f.inside} placeholder="/data" autocapitalize="off" spellcheck="false" aria-invalid={f.inside === '' || insideValid(f.inside) ? undefined : 'true'} data-testid="own-folder-inside" /></label>
               {#if !f.existing}
                 <p class="place" data-testid="own-where"><span>{fmt('ownFolderOn', { place: placeText(place) })}</span> <Badge tone="neutral">{t.ownPlaceDefault}</Badge></p>
               {:else}
@@ -195,10 +196,14 @@
               {/if}
             </div>
           {/each}
-          {#if spec.folders.length < maxFolders}
-            <div class="row">
-              <button type="button" onclick={() => spec.folders.push({ inside: '', existing: false, drive: '', path: '', write: false })} data-testid="own-folder-new">{t.ownFolderNew}</button>
-              <button type="button" onclick={() => spec.folders.push({ inside: '', existing: true, drive: '', path: '', write: false })} data-testid="own-folder-existing">{t.ownFolderExisting}</button>
+          <!-- The next folder is offered once the ones before it are filled in. -->
+          {#if spec.folders.length < maxFolders && foldersOk}
+            <div class={['add', spec.folders.length > 0 && 'next']} data-testid="own-folder-add">
+              {#if spec.folders.length > 0}<p class="help">{t.ownFolderMore}</p>{/if}
+              <div class="row">
+                <button type="button" onclick={() => spec.folders.push({ inside: '', existing: false, drive: '', path: '', write: false })} data-testid="own-folder-new">{t.ownFolderNew}</button>
+                <button type="button" onclick={() => spec.folders.push({ inside: '', existing: true, drive: '', path: '', write: false })} data-testid="own-folder-existing">{t.ownFolderExisting}</button>
+              </div>
             </div>
           {/if}
         </fieldset>
@@ -296,6 +301,39 @@
     padding: 0;
   }
 
+  summary {
+    cursor: pointer;
+  }
+
+  details {
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--color-border);
+  }
+
+  details .page {
+    padding-top: var(--space-3);
+  }
+
+  .head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+  }
+
+  .add {
+    display: grid;
+    gap: var(--space-2);
+  }
+
+  /* Further folders stand apart from the ones that are set up. */
+  .next {
+    margin-top: var(--space-2);
+    padding: var(--space-3);
+    border: 1px dashed var(--color-border);
+    border-radius: var(--radius-md);
+  }
+
   .field,
   .folder {
     display: grid;
@@ -305,7 +343,7 @@
   .place {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
+    align-items: baseline;
     gap: var(--space-2);
     margin: 0;
     font-size: var(--text-sm);

@@ -3046,7 +3046,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `ownPickDrive` | Laufwerk wählen | Choose a drive |
 | `ownPickLoading` | Ordner werden gelesen … | Reading folders … |
 | `ownPickNoDrive` | Kein Laufwerk eingerichtet. | No drive is set up. |
-| `ownPickEmpty` | Keine weiteren Ordner. | No more folders. |
+| `ownPickEmpty` | Noch keine Ordner. | No folders yet. |
 | `ownMore` | Weitere Einstellungen | More settings |
 | `ownVariables` | Variablen | Variables |
 | `ownVariableAdd` | Variable hinzufügen | Add variable |
@@ -3136,6 +3136,8 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `driveTitle.emmc` | {name} (eMMC) | {name} (eMMC) |
 | `driveTitle.other` | {name} (Laufwerk) | {name} (drive) |
 | `appsPlaceWhere` | Der Speicherort lässt sich in den Einstellungen der Seite Apps ändern. | The place can be changed in the settings of the page Apps. |
+| `ownFolderNumber` | Ordner {n} | Folder {n} |
+| `ownFolderMore` | Weiteren Ordner hinzufügen (optional) | Add another folder (optional) |
 | `ownFolderOn` | Liegt auf {place} | Stored on {place} |
 | `ownPlaceDefault` | Standard aus den Apps-Einstellungen | Default from the settings of Apps |
 | `ownPickUp` | Eine Ebene höher | One level up |
