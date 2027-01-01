@@ -14,7 +14,7 @@ import (
 // The version of the catalogue is raised by hand with every change of the
 // table. The worker program has its own constant of the same number and
 // answers it in the probe, so a set whose broker and worker disagree shows.
-const catalogueVersion = 40
+const catalogueVersion = 42
 
 // The classes of workers (S1). One worker per class runs at a time.
 const (
@@ -140,6 +140,8 @@ var catalogue = []catalogueOp{
 	{Name: opContainersSizes, Version: 1, Class: classContainersSizes, Risk: riskLow, Proof: proofSession},
 	{Name: opContainersOwnCheck, Version: 1, Class: classContainersSizes, Risk: riskLow, Proof: proofSession},
 	{Name: opContainersImages, Version: 1, Class: classContainers, Risk: riskLow, Proof: proofSession},
+	{Name: opContainersSettings, Version: 1, Class: classContainers, Risk: riskLow, Proof: proofAdmin},
+	{Name: opContainersSettingsSet, Version: 1, Class: classContainersDeploy, Risk: riskHigh, Proof: proofAdmin},
 	{Name: opContainersInspect, Version: 1, Class: classContainers, Risk: riskLow, Proof: proofAdmin},
 	{Name: opContainersLogs, Version: 1, Class: classContainers, Risk: riskLow, Proof: proofAdmin},
 	{Name: opContainersRecover, Version: 1, Class: classContainersDeploy, Risk: riskMedium, Proof: proofSession},
@@ -157,6 +159,7 @@ var catalogue = []catalogueOp{
 	{Name: opContainersRemoveData, Version: 1, Class: classContainersDeploy, Risk: riskHigh, Proof: proofAdmin},
 	{Name: opOwnFolders, Version: 1, Class: classContainersOwn, Risk: riskLow, Proof: proofAdmin},
 	{Name: opOwnPlan, Version: 1, Class: classContainersOwn, Risk: riskMedium, Proof: proofAdmin},
+	{Name: opOwnSettings, Version: 1, Class: classContainersOwn, Risk: riskMedium, Proof: proofAdmin},
 	{Name: opOwnCreate, Version: 1, Class: classContainersDeploy, Risk: riskHigh, Proof: proofAdmin},
 	{Name: opRegistryList, Version: 1, Class: classBroker, Risk: riskLow, Proof: proofSession},
 	{Name: opRegistrySet, Version: 1, Class: classContainersOwn, Risk: riskMedium, Proof: proofAdmin},

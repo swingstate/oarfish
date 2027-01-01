@@ -28,7 +28,7 @@ func monitorRig(t *testing.T, refusal *string, got *[]monitorWork) *rig {
 			t.Fatal(err)
 		}
 		*got = append(*got, w)
-		r.putResult(t, testCID, `{"v":1,"correlation_id":"`+testCID+`","op":"`+req["op"].(string)+`","class":"monitor","code":"success","catalogue_version":40,"worker_version":"worker-34","refusal":"`+*refusal+`"}`+"\n")
+		r.putResult(t, testCID, `{"v":1,"correlation_id":"`+testCID+`","op":"`+req["op"].(string)+`","class":"monitor","code":"success","catalogue_version":42,"worker_version":"worker-34","refusal":"`+*refusal+`"}`+"\n")
 	}
 	return r
 }

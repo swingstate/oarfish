@@ -346,6 +346,11 @@ func (h packageHost) startVersion(ctx context.Context, app string, r updateRecor
 	if h.stickGranted(app) {
 		choice.Stick = "kept"
 	}
+	drop, ok := h.withSettings(app, &choice)
+	if !ok {
+		return false
+	}
+	defer drop()
 	args := deployArgs(choice, r.Folder, dnsBind)
 	// The image stands before the command that replaces its own.
 	args[len(args)-1-len(t.args)] = image
@@ -357,6 +362,7 @@ func (h packageHost) startVersion(ctx context.Context, app string, r updateRecor
 // are returned so an empty installation keeps its exact account_required refusal.
 func (h packageHost) recoverUpdates(ctx context.Context) string {
 	h.recoverOwn(ctx)
+	h.recoverSettings(ctx)
 	for app := range containerTemplates {
 		r, err := h.readRecord(app)
 		if err != nil || r == nil {

@@ -2,7 +2,7 @@
 
 **GUI-first Management Platform for ARM SBCs and Embedded Linux**
 
-- Dokumentversion: 0.4.47
+- Dokumentversion: 0.4.48
 - Status: Normative Baseline, Umsetzung läuft (Gates G0 bis G7 abgenommen; Reihenfolge der weiteren Arbeit nach D-C101, D-C120 und D-C122 in `docs/ROADMAP.md`)
 - Stand: 1. Januar 2027
 - Zielrelease: Oarfish MVP 0.1
@@ -562,6 +562,7 @@ Die folgenden Anforderungen sind verbindliche Grundlage für Implementierung, Te
 | ORB-CNT-016 | Eigene Container erhalten nie privilegierten Modus, Host-Netzwerk, Geräte, zusätzliche Capabilities, Engine-Sockets, Ordner des Systems oder anderer Apps oder ganze Laufwerke; vorhandene Ordner auf eingebundenen Laufwerken bekommen sie nur durch Auswahl der Person, standardmäßig nur lesend; sie laufen nie in einer Engine mit Root-Rechten. | MUSS | Für jeden Punkt gibt es einen Test, der die Ablehnung zeigt. |
 | ORB-CNT-017 | Zugangsdaten einer Registry liegen nur in einer Datei, die nur root lesen kann; sie werden nie angezeigt, nie zurückgegeben und nie protokolliert und stehen der Engine nur während Prüfung und Download zur Verfügung. | MUSS | Eine Suche nach einem eindeutigen Test-Token in Audit, Betriebsprotokoll, Journal, Ordner des Engine-Benutzers und Seite findet es nicht. |
 | ORB-CNT-018 | Bei der Ersteinrichtung von LibreChat fragt das Plugin Benutzername, E-Mail-Adresse und Passwort ab. Nur bei einer leeren Benutzerdatenbank legt es das erste Administratorkonto an; vorhandene Konten bleiben unverändert. Die öffentliche Registrierung ist ab dem ersten Start und nach jedem Update deaktiviert. Update, manueller Rückweg und Wiederanlauf einer Bestandsinstallation ohne Konto werden vor dem Herunterladen, Entfernen oder Kopieren mit `account_required` abgelehnt. | MUSS | Dialog- und Worker-Tests zeigen die Pflichtfelder, das Ausbleiben einer zweiten Kontoerstellung, `ALLOW_REGISTRATION=false`, die Ablehnung leerer Bestände und dass Namenskollisionen keine fremden Container löschen; das Passwort steht weder in Argumenten noch in `app.env`, Audit oder Journal. Der echte Ablauf ist auf der Ubuntu-Karte beziehungsweise unterstützter Hardware mit ausreichend Speicher zu prüfen; die Zero 2 W ist nach ADR 0019 A25 wegen des Speicherbedarfs ausgenommen. |
+| ORB-CNT-019 | Jede App der Liste hat eigene Einstellungen in der GUI: Port, Speichergrenze, Loggröße und unter „Erweitert“ freie Umgebungsvariablen. Von Oarfish gesetzte Werte sind gesperrt, geheime Werte werden nie angezeigt. Bei einem Fehler gelten wieder die vorigen Werte, die Daten bleiben. | MUSS | Apps der Liste, auch mit mehreren Containern; SafeBucket zusätzlich mit Adresse. Eigene Container über dieselbe Maske wie beim Anlegen; Image und Name bleiben (D-C205). Das Backup enthält diese Werte in `v0.1.0` nicht. |
 
 ### 6.10 First-Party-Plugin Oarfish Assist
 
@@ -1177,6 +1178,7 @@ Das geschlossene Vokabular steht in ADR 0015 P4 (D-C121); hinzu kommen unter and
 | AT-038 | Eigene Freigaben (nach dem MVP) | Erstellen, Lesen, Schreiben und Beenden von macOS und Windows, verbotene Ordner, Gast und falsches Kennwort, Neustart, fremdes Samba bleibt unberührt (ORB-FIL-012 bis -016). |
 | AT-030 | Verlauf (nach dem MVP, D-C101) | Schreiblast und Leerlauf-CPU mit eingeschalteter Hintergrundmessung. |
 | AT-039 | LibreChat-Ersteinrichtung | Auf der Ubuntu-Karte beziehungsweise unterstützter Hardware mit ausreichend Speicher, nicht auf der Zero 2 W (ADR 0019 A25): erstes Admin-Konto mit leeren Benutzerdaten, vorhandenes Konto bleibt bei erneutem Hinzufügen unverändert, Registrierung nach Start und Update zu, leerer Bestand wird mit `account_required` abgelehnt; Passwort nirgends lesbar (ORB-CNT-018). |
+| AT-040 | Einstellungen je App | Auf beiden Karten mit einer signierten App-Liste: Port und Speicher ändern, Variable setzen und ändern, gesperrte Variable ablehnen, Rückfall bei nicht antwortender App, Stromausfall während des Speicherns; App mit Funk-Stick, HTTPS-App und Netzfilter-App. |
 
 ### 12.4 Nachweisführung
 
@@ -1445,3 +1447,4 @@ Das erste physische Rockchip-Testgerät ist keine offene MVP-Entscheidung. Es wi
 | 0.4.45 | 1. Januar 2027 | Überwachung heißt Monitoring und ist ein Bereich der Seite Aktivität (D-C202): ORB-MON-008 und ORB-MON-019 geändert; Kopfzeile: Dokumentversion. Nicht auf einem Gerät verifiziert. |
 | 0.4.46 | 1. Januar 2027 | Einstellbare Warnschwellen (D-C203): neu ORB-MON-021; Kopfzeile: Dokumentversion. Nicht auf einem Gerät verifiziert. |
 | 0.4.47 | 1. Januar 2027 | Speicherort des Verlaufs wählbar (D-C204): neu ORB-MON-022; Kopfzeile: Dokumentversion. Nicht auf einem Gerät verifiziert. |
+| 0.4.48 | 1. Januar 2027 | Einstellungen je App (D-C205, ADR 0019 A30): neu ORB-CNT-019 und AT-040; Kopfzeile: Dokumentversion. Nicht auf einem Gerät verifiziert. |

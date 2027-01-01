@@ -124,6 +124,7 @@ var packagePhases = map[string][]string{
 	opContainersDeploy:       {"checking", "downloading", "starting"},
 	opOwnCreate:              {"checking", "downloading", "starting"},
 	opContainersUpdate:       {"checking", "downloading", "copying", "starting"},
+	opContainersSettingsSet:  {"downloading", "starting"},
 	opContainersAutoUpdate:   {"checking", "downloading", "copying", "starting"},
 	opContainersUpdateBack:   {"checking", "starting"},
 	opContainersUpdateForget: {"checking", "removing"},

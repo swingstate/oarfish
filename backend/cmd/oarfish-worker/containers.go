@@ -63,12 +63,12 @@ const (
 
 // isContainersOp: the operations on the containers of an engine.
 func isContainersOp(op string) bool {
-	return op == opContainersInspect || op == opContainersLogs || op == opContainersRecover || op == opContainersList || op == opContainersSizes || op == opContainersOwnCheck || op == opContainersImages || op == opContainersImageRemove || op == opContainersUse || op == opContainersDeploy || op == opContainersRemove || op == opContainersAutoSet || isUpdateOp(op) || op == opOwnCreate || isOwnStream(op) || isLifecycleOp(op)
+	return op == opContainersSettings || op == opContainersInspect || op == opContainersLogs || op == opContainersRecover || op == opContainersList || op == opContainersSizes || op == opContainersOwnCheck || op == opContainersImages || op == opContainersImageRemove || op == opContainersUse || op == opContainersDeploy || op == opContainersRemove || op == opContainersAutoSet || isUpdateOp(op) || op == opOwnCreate || isOwnStream(op) || isLifecycleOp(op)
 }
 
 // isOwnStream: the operations that get their input on the socket.
 func isOwnStream(op string) bool {
-	return op == opOwnPlan || op == opOwnFolders || op == opRegistrySet
+	return op == opOwnPlan || op == opOwnSettings || op == opOwnFolders || op == opRegistrySet
 }
 
 func isLifecycleOp(op string) bool {
@@ -104,7 +104,7 @@ type appMark struct {
 func runContainers(h packageHost, req request, res *result) {
 	deadline := listDeadline
 	switch {
-	case isLifecycleOp(req.Op), req.Op == opContainersInspect, req.Op == opContainersLogs, req.Op == opContainersRemove, req.Op == opContainersSizes, req.Op == opContainersImages, req.Op == opContainersImageRemove:
+	case isLifecycleOp(req.Op), req.Op == opContainersInspect, req.Op == opContainersLogs, req.Op == opContainersRemove, req.Op == opContainersSizes, req.Op == opContainersImages, req.Op == opContainersImageRemove, req.Op == opContainersSettings:
 		deadline = stepDeadline
 	case req.Op == opContainersDeploy, req.Op == opContainersRecover, isUpdateOp(req.Op), req.Op == opOwnCreate:
 		deadline = deployDeadline
@@ -141,6 +141,7 @@ func runContainers(h packageHost, req request, res *result) {
 			h.addAppState(ctx, rows)
 			h.markPrevious(rows)
 			h.markAuto(rows)
+			markSettable(rows)
 		}
 		res.Refusal = &refusal
 		if refusal == refusalNone {
@@ -152,6 +153,14 @@ func runContainers(h packageHost, req request, res *result) {
 		return
 	}
 	switch req.Op {
+	case opContainersSettings:
+		view, refusal := h.appSettingsView(ctx, req.Container, h.deployFacts(deployChoice{}))
+		res.Settings, res.Refusal = view, &refusal
+		return
+	case opContainersSettingsSet:
+		refusal := h.setSettings(ctx, req.Container, *req.Settings, h.deployFacts(deployChoice{}))
+		res.Refusal = &refusal
+		return
 	case opContainersInspect:
 		details, refusal := h.inspectContainer(ctx, req.Engine, req.Container)
 		res.Details, res.Refusal = details, &refusal
@@ -318,6 +327,8 @@ type containerRow struct {
 	Current bool `json:"current,omitempty"`
 	// Previous: the version before the last update is kept.
 	Previous bool `json:"previous,omitempty"`
+	// Settable: the settings of this app can be changed (ADR 0019 A30).
+	Settable bool `json:"settable,omitempty"`
 	// part: this container is the part of the template's app; not shown.
 	part string
 	// What a running container uses (ADR 0019 A14).

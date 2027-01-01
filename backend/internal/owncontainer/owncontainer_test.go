@@ -37,7 +37,7 @@ func good() *Spec {
 	return &Spec{Name: "web", Image: "docker.io/library/nginx:latest", MemoryMB: 128, LogMB: 5, MinFreeGB: 2,
 		Ports:   []Port{{8090, 80, "tcp"}, {8090, 80, "udp"}},
 		Folders: []Folder{{Inside: "/data"}, {Inside: "/music", Drive: "daten", Path: "Meine Musik/Alben", Write: true}},
-		Env:     []Var{{"TZ", "Europe/Berlin"}, {"P", `"quo'ted" $x`}}, Args: []string{"--flag", "a b"}}
+		Env:     []Var{{Name: "TZ", Value: "Europe/Berlin"}, {Name: "P", Value: `"quo'ted" $x`}}, Args: []string{"--flag", "a b"}}
 }
 
 func TestValid(t *testing.T) {

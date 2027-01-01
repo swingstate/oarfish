@@ -32,7 +32,7 @@ func TestStick(t *testing.T) {
 		t.Fatal(err)
 	}
 	var calls []string
-	h := packageHost{root: root, run: func(_ context.Context, path string, args []string) ([]byte, int, error) {
+	h := packageHost{root: root, stateDir: t.TempDir(), run: func(_ context.Context, path string, args []string) ([]byte, int, error) {
 		calls = append(calls, path+" "+strings.Join(args, " "))
 		if args[0] == "ps" {
 			return []byte("[]"), 0, nil

@@ -12,7 +12,7 @@ import (
 func TestAppWorks(t *testing.T) {
 	var w appWorks
 	w.listed([]brokerclient.Container{{ID: "a", Template: "syncthing"}, {ID: "b", Own: "web"}})
-	w.planned("p", "blog")
+	w.planned("p", "blog", false)
 
 	w.begin(appWork{Operation: "1", Step: "deploy", App: "safebucket"}, "", "")
 	if c := w.current(); c == nil || c.App != "safebucket" || c.Result != "" {

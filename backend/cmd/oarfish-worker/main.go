@@ -33,6 +33,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/swingstate/oarfish/backend/internal/appsettings"
 	"github.com/swingstate/oarfish/backend/internal/backup"
 	"github.com/swingstate/oarfish/backend/internal/containerview"
 )
@@ -41,7 +42,7 @@ const (
 	// The numbers of the catalogue of the broker that this program belongs to,
 	// and its own. The broker's test compares catalogueVersion with the
 	// broker's constant.
-	catalogueVersion = 40
+	catalogueVersion = 42
 	workerVersion    = "worker-34"
 
 	stateDir   = "/var/lib/oarfish-broker"
@@ -77,7 +78,7 @@ const (
 )
 
 // members are the names a request file may carry.
-var members = []string{"v", "op", "class", "correlation_id", "action", "preflight", "managed", "plan", "shields", "engine", "container", "image", "deploy",
+var members = []string{"v", "op", "class", "correlation_id", "action", "preflight", "managed", "plan", "shields", "engine", "container", "image", "deploy", "settings",
 	"root", "path", "after", "hidden", "name", "storage", "change", "share", "shares", "account", "group", "journal", "lines", "ssh", "network", "monitor"}
 
 var classes = []string{"packages", "hostread", "netread", "tailscale", classFiles, classTransfer, classFilesWrite, classHostname, classContainers, classContainersRoot, classContainersDeploy, classContainersSizes, classContainersOwn,
@@ -116,10 +117,11 @@ var operations = map[string]string{opBackupCreate: classBackup, opJournalRead: c
 	opContainersList: classContainers, opContainersSizes: classContainersSizes, opContainersOwnCheck: classContainersSizes,
 	opContainersImages: classContainers, opContainersImageRemove: classContainers, opContainersStart: classContainers, opContainersStop: classContainers,
 	opContainersRestart: classContainers, opContainersUse: classContainersRoot,
+	opContainersSettings: classContainers, opContainersSettingsSet: classContainersDeploy,
 	opContainersInspect: classContainers, opContainersLogs: classContainers, opContainersRecover: classContainersDeploy,
 	opContainersDeploy: classContainersDeploy, opContainersRemove: classContainers,
 	opContainersUpdate: classContainersDeploy, opContainersAutoUpdate: classContainersDeploy, opContainersAutoSet: classContainers, opContainersUpdateBack: classContainersDeploy, opContainersUpdateForget: classContainersDeploy, opContainersRemoveData: classContainersDeploy, opOwnCreate: classContainersDeploy,
-	opOwnPlan: classContainersOwn, opOwnFolders: classContainersOwn, opRegistrySet: classContainersOwn}
+	opOwnPlan: classContainersOwn, opOwnSettings: classContainersOwn, opOwnFolders: classContainersOwn, opRegistrySet: classContainersOwn}
 
 func main() {
 	os.Exit(run(os.Args[1:], stateDir, hostProbeMarker, productionVendor, productionPackages, time.Now, os.Stderr))
@@ -237,7 +239,7 @@ func run(args []string, dir, marker string, ts vendor, pkg packageHost, now func
 	case "tailscale.plan", "tailscale.install", "tailscale.remove", "tailscale.purge", opEnginePlan, opEngineInstall, opEngineRemove, opMemorySwitch:
 		pkg.phase = phaseWriter(filepath.Join(dir, resultsOut), req.CorrelationID)
 		runPackages(pkg, req, &res)
-	case opContainersList, opContainersSizes, opContainersOwnCheck, opContainersImages, opContainersImageRemove, opContainersStart, opContainersStop, opContainersRestart, opContainersUse, opContainersDeploy, opContainersRemove, opContainersUpdate, opContainersAutoSet, opContainersAutoUpdate, opContainersUpdateBack, opContainersUpdateForget, opContainersRemoveData, opOwnCreate, opContainersInspect, opContainersLogs, opContainersRecover:
+	case opContainersList, opContainersSizes, opContainersOwnCheck, opContainersImages, opContainersImageRemove, opContainersStart, opContainersStop, opContainersRestart, opContainersUse, opContainersDeploy, opContainersRemove, opContainersUpdate, opContainersAutoSet, opContainersAutoUpdate, opContainersUpdateBack, opContainersUpdateForget, opContainersRemoveData, opOwnCreate, opContainersInspect, opContainersLogs, opContainersRecover, opContainersSettings, opContainersSettingsSet:
 		// The apps are those of the list in use.
 		containerTemplates = appListFrom(dir).templates()
 		if req.Engine == engineDocker {
@@ -413,12 +415,14 @@ type request struct {
 	// Image: the id of an image to remove.
 	Image string `json:"image,omitempty"`
 	// Deploy: the choice of a deploy.
-	Deploy  *deployChoice `json:"deploy,omitempty"`
-	Shields string        `json:"shields,omitempty"`
-	Root    string        `json:"root,omitempty"`
-	Path    string        `json:"path,omitempty"`
-	After   string        `json:"after,omitempty"`
-	Hidden  bool          `json:"hidden,omitempty"`
+	Deploy *deployChoice `json:"deploy,omitempty"`
+	// Settings: containers.settings_set.
+	Settings *appsettings.Settings `json:"settings,omitempty"`
+	Shields  string                `json:"shields,omitempty"`
+	Root     string                `json:"root,omitempty"`
+	Path     string                `json:"path,omitempty"`
+	After    string                `json:"after,omitempty"`
+	Hidden   bool                  `json:"hidden,omitempty"`
 	// Name: the device name to set (system.hostname_set, .hostname_revert).
 	Name string `json:"name,omitempty"`
 	// Storage: the drives and choices of a change of storage.
@@ -466,6 +470,7 @@ type result struct {
 	Images           *[]imageRow            `json:"images,omitempty"`
 	Details          *containerview.Details `json:"details,omitempty"`
 	Log              *containerview.Log     `json:"log,omitempty"`
+	Settings         *appsettings.View      `json:"settings,omitempty"`
 	Account          *accountResult         `json:"account,omitempty"`
 	Wifi             *[]wifiNetwork         `json:"wifi,omitempty"`
 	// SSH: the operations of the class ssh, when nothing was refused.
@@ -588,7 +593,9 @@ func readRequest(path, cid string) (request, time.Time, error) {
 		r.Op == opContainersUse && r.Engine != engineDocker:
 		return request{}, time.Time{}, errNoRequest
 	case (r.Deploy != nil) != (r.Op == opContainersDeploy), r.Deploy != nil && !r.Deploy.valid(),
-		(r.Op == opContainersRecover || r.Op == opContainersDeploy || r.Op == opContainersRemove || r.Op == opContainersAutoSet || isUpdateOp(r.Op) || r.Op == opContainersSizes || r.Op == opContainersOwnCheck || r.Op == opContainersImages || r.Op == opContainersImageRemove || r.Op == opOwnCreate || isOwnStream(r.Op)) && r.Engine != engineRef:
+		(r.Op == opContainersRecover || r.Op == opContainersDeploy || r.Op == opContainersRemove || r.Op == opContainersAutoSet || isUpdateOp(r.Op) || r.Op == opContainersSizes || r.Op == opContainersOwnCheck || r.Op == opContainersImages || r.Op == opContainersImageRemove || r.Op == opOwnCreate || r.Op == opContainersSettings || isOwnStream(r.Op)) && r.Engine != engineRef:
+		return request{}, time.Time{}, errNoRequest
+	case (r.Settings != nil) != (r.Op == opContainersSettingsSet), r.Settings != nil && !r.Settings.Valid():
 		return request{}, time.Time{}, errNoRequest
 	case (r.Image != "") != (r.Op == opContainersImageRemove), r.Image != "" && !reContainerID.MatchString(r.Image):
 		return request{}, time.Time{}, errNoRequest
@@ -596,7 +603,7 @@ func readRequest(path, cid string) (request, time.Time, error) {
 		return request{}, time.Time{}, errNoRequest
 	case (r.Lines != 0) != (r.Op == opContainersLogs), r.Lines != 0 && !slices.Contains(containerview.LineCounts, r.Lines):
 		return request{}, time.Time{}, errNoRequest
-	case (r.Container != "") != (isLifecycleOp(r.Op) || r.Op == opContainersRemove || r.Op == opContainersAutoSet || isUpdateOp(r.Op) || r.Op == opContainersInspect || r.Op == opContainersLogs), r.Container != "" && !reContainerID.MatchString(r.Container):
+	case (r.Container != "") != (isLifecycleOp(r.Op) || r.Op == opContainersRemove || r.Op == opContainersAutoSet || isUpdateOp(r.Op) || r.Op == opContainersInspect || r.Op == opContainersLogs || r.Op == opContainersSettings), r.Container != "" && !reContainerID.MatchString(r.Container):
 		return request{}, time.Time{}, errNoRequest
 	case (r.Action != "") != probe, (r.Managed != nil) != (probe || control),
 		(r.Preflight != "") != (probe || r.Op == "tailscale.use" || r.Op == "tailscale.adopt" || r.Op == "tailscale.install" || r.Op == "tailscale.remove" || r.Op == "tailscale.purge" || r.Op == opEngineInstall || r.Op == opEngineRemove || r.Op == opMemorySwitch || r.Op == opContainersUse),

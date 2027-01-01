@@ -451,6 +451,8 @@ export interface Container {
   current?: boolean;
   /** The version before the last update is kept. */
   previous?: boolean;
+  /** Its settings can be changed (ADR 0019 A30). */
+  settable?: boolean;
   /** A person allowed automatic updates; held: the listed version is not installed by itself. */
   auto?: boolean;
   held?: boolean;
@@ -492,7 +494,7 @@ export interface AppLimits {
 /** The last work on an app: while it runs, and after it failed. */
 export interface AppWork {
   operation: string;
-  step: 'deploy' | 'create' | 'update' | 'update_back' | 'update_forget' | 'remove_data';
+  step: 'deploy' | 'create' | 'update' | 'update_back' | 'update_forget' | 'remove_data' | 'settings_set';
   /** An app of the list, or the name of an own container. */
   app?: string;
   own?: string;
@@ -683,6 +685,54 @@ export async function updateApp(id: string, container: string, step: UpdateStep 
 /** Allows or stops automatic updates of one app. */
 export function setAutoUpdate(id: string, container: string, on: boolean, fetchFn: typeof fetch = fetch): Promise<Fetched<true>> {
   return postContainers({ id, engine: 'podman', step: on ? 'auto_on' : 'auto_off', container }, fetchFn);
+}
+
+/** One variable of a person; `keep` leaves a value that was never shown. */
+export interface SettingVar {
+  name: string;
+  value?: string;
+  keep?: boolean;
+}
+
+/** What a person may change of an app (ADR 0019 A30). */
+export interface AppSettingsChange {
+  port: number;
+  /** How many times the limit of the app list. */
+  memory: number;
+  log_mb: number;
+  env: SettingVar[];
+  /** The address of an app that is set up for one. */
+  host?: string;
+}
+
+/** The settings of an app as they are now. The value of a secret is not sent. */
+export interface AppSettingsView {
+  port: number;
+  memory: number;
+  memory_mb: number;
+  hardware_mb: number;
+  log_mb: number;
+  env: { name: string; value?: string; secret?: boolean }[];
+  /** Names Oarfish sets itself. */
+  locked: string[];
+  host?: string;
+}
+
+/** Reads the settings of an app; it needs the administration mode. */
+export async function fetchAppSettings(id: string, container: string, fetchFn: typeof fetch = fetch): Promise<Fetched<AppSettingsView>> {
+  const r = await postJSON('/api/v1/plugins/containers', { id, engine: 'podman', container, step: 'settings' }, fetchFn, 60000);
+  if (!r.ok) return r;
+  const s = isObj(r.body) ? r.body.settings : null;
+  return isObj(s) && typeof s.port === 'number' && typeof s.memory === 'number' && typeof s.memory_mb === 'number' && typeof s.hardware_mb === 'number' && typeof s.log_mb === 'number' && Array.isArray(s.env) && Array.isArray(s.locked)
+    ? { ok: true, value: s as unknown as AppSettingsView }
+    : { ok: false, code: 'shape', retryAfter: null };
+}
+
+/** Changes the settings of an app; answers the operation to follow. */
+export async function saveAppSettings(id: string, container: string, settings: AppSettingsChange, fetchFn: typeof fetch = fetch): Promise<Fetched<string>> {
+  const r = await postJSON('/api/v1/plugins/containers', { id, engine: 'podman', step: 'settings_set', container, ...settings }, fetchFn, 60000);
+  if (!r.ok) return r;
+  return isObj(r.body) && typeof r.body.operation === 'string' ? { ok: true, value: r.body.operation } : { ok: false, code: 'shape', retryAfter: null };
 }
 
 /** What one container is set up with (ADR 0019 A21). Texts are the engine's. */

@@ -2597,6 +2597,8 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `auditAction.container_log_read` | Protokoll einer App gelesen | Log of an app read |
 | `auditAction.container_updated` | App aktualisiert | App updated |
 | `auditAction.container_update_undone` | App auf vorige Version zurückgesetzt | App set back to its previous version |
+| `auditAction.container_settings_read` | Einstellungen einer App gelesen | Settings of an app read |
+| `auditAction.container_settings_changed` | Einstellungen einer App geändert | Settings of an app changed |
 | `auditAction.container_previous_deleted` | Alte Version einer App gelöscht | Old version of an app deleted |
 | `auditAction.container_data_removed` | App mit Daten entfernt | App removed with its data |
 | `auditAction.container_place_set` | Speicherort für Apps gewählt | Place for apps chosen |
@@ -3370,6 +3372,27 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `hostUseHint` | Einstellungen und Installation bleiben, wie sie sind. | Settings and installation stay as they are. |
 | `appsDetails` | Details | Details |
 | `appsDetailData` | Größe der Daten | Size of the data |
+| `appsSettingsOf` | Einstellungen: {name} | Settings: {name} |
+| `appsSettingsHost` | Adresse | Address |
+| `appsSettingsHostHint` | Name oder IP-Adresse, unter der {name} geöffnet wird. | The name or IP address {name} is opened with. |
+| `appsSettingsPortHint` | Von 8080 bis 8099. | From 8080 to 8099. |
+| `appsSettingsMemory` | Arbeitsspeicher | Memory |
+| `appsSettingsMemoryHint` | So viel nimmt die App höchstens. | The app takes at most this much. |
+| `appsSettingsDefault` | Vorgabe | default |
+| `appsSettingsLogHint` | Ältere Zeilen werden verworfen. | Older lines are dropped. |
+| `appsSettingsAdvanced` | Erweitert | Advanced |
+| `appsSettingsEnv` | Umgebungsvariablen | Environment variables |
+| `appsSettingsEnvHint` | Eigene Umgebungsvariablen, eine pro Zeile als NAME=Wert. Die Namen stehen in der Anleitung der App. | Your own environment variables, one per line as NAME=value. The names are in the app’s manual. |
+| `appsEnvLine` | Keine gültige Zeile: {text} | Not a valid line: {text} |
+| `appsEnvTwice` | {text} steht zweimal da. | {text} is there twice. |
+| `appsEnvLocked` | {text} setzt Oarfish selbst. | Oarfish sets {text} itself. |
+| `appsEnvLong` | Zu viele oder zu lange Variablen. | Too many or too long variables. |
+| `appsSettingsNote` | Beim Speichern wird die App kurz angehalten und neu angelegt. Ihre Daten bleiben. Antwortet sie danach nicht, gelten wieder die alten Werte. | Saving stops the app briefly and creates it anew. Its data stays. If it does not answer then, the old values return. |
+| `appsSettingsBack` | Die neuen Werte wurden nicht übernommen. Die App läuft wieder mit den alten. | The new values were not taken. The app runs with the old ones again. |
+| `appsSettingsBroken` | Die App läuft nicht. Öffne ihre Details und lies das Protokoll. | The app is not running. Open its details and read the log. |
+| `appsFailedSettings` | Einstellungen von {name} nicht geändert | Settings of {name} not changed |
+| `hostErr.variable_locked` | Eine Variable setzt Oarfish selbst. | Oarfish sets one of the variables itself. |
+| `appsSettingsSave` | Speichern | Save |
 | `appsDetailClose` | Schließen | Close |
 | `appsListChecked` | Zuletzt geprüft: {time}. | Last checked: {time}. |
 | `appsContainer` | Container | Container |

@@ -19,6 +19,7 @@ import (
 //
 //	POST /api/v1/apps/own/folders        {drive, path}: what can be chosen there
 //	POST /api/v1/apps/own/plan           the description; answers a plan
+//	POST /api/v1/apps/own/settings       {name}: the description without values
 //	POST /api/v1/apps/own/create         {plan}: followed with GET /api/v1/plugins/operation
 //	GET  /api/v1/apps/registries         registry and user of each sign-in
 //	POST /api/v1/apps/registries         {registry, user, token}
@@ -125,6 +126,36 @@ func (a *pluginsAPI) ownFolders(w http.ResponseWriter, r *http.Request, s *auth.
 	writeJSON(w, http.StatusOK, map[string]any{"schema_version": PluginsSchemaVersion, "names": got.Names, "more": got.More})
 }
 
+// ownSettings reads the description of one container to change it.
+func (a *pluginsAPI) ownSettings(w http.ResponseWriter, r *http.Request, s *auth.Session) {
+	var body struct {
+		Name string `json:"name"`
+	}
+	if !decodePluginBody(w, r, &body, maxAuthBody) {
+		return
+	}
+	if !owncontainer.ValidName(body.Name) {
+		writeError(w, r, http.StatusBadRequest, errInvalidRequest)
+		return
+	}
+	grant, ok := a.ownReady(w, r, s, "container.create")
+	if !ok {
+		return
+	}
+	in, err := json.Marshal(body)
+	if err != nil {
+		ownRefused(w, r, brokerclient.CodeInternal)
+		return
+	}
+	got := a.ask(w, r, brokerclient.OwnSettings, in, grant)
+	a.ownRecord(s, correlationID(r), audit.ContainerSettingsRead, got.Code)
+	if got.Code != brokerclient.CodeSuccess {
+		ownRefused(w, r, got.Code)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"schema_version": PluginsSchemaVersion, "spec": got.Spec})
+}
+
 // ownPlan completes the name of the image, checks the description and has it
 // checked at the root side and at the registry.
 func (a *pluginsAPI) ownPlan(w http.ResponseWriter, r *http.Request, s *auth.Session) {
@@ -145,7 +176,12 @@ func (a *pluginsAPI) ownPlan(w http.ResponseWriter, r *http.Request, s *auth.Ses
 			writeError(w, r, http.StatusBadRequest, apiError{Code: "image_name_invalid", Message: "This is no name of an image.", Recovery: "Write it like nginx or ghcr.io/name/image:tag."})
 			return
 		}
-		if a.cfg.appPlace != nil {
+		// A change keeps the log size the person chose.
+		if spec.Change {
+			if spec.MinFreeGB == 0 {
+				spec.MinFreeGB = defaultMinFreeGB
+			}
+		} else if a.cfg.appPlace != nil {
 			spec.LogMB, spec.MinFreeGB = a.cfg.appPlace.AppLimits()
 		} else {
 			spec.LogMB, spec.MinFreeGB = defaultLogMB, defaultMinFreeGB
@@ -170,7 +206,7 @@ func (a *pluginsAPI) ownPlan(w http.ResponseWriter, r *http.Request, s *auth.Ses
 		return
 	}
 	if got.Plan != nil {
-		a.works.planned(got.Plan.ID, spec.Name)
+		a.works.planned(got.Plan.ID, spec.Name, spec.Change)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"schema_version": PluginsSchemaVersion, "plan": got.Plan})
 }
@@ -200,7 +236,11 @@ func (a *pluginsAPI) ownCreate(w http.ResponseWriter, r *http.Request, s *auth.S
 		return
 	}
 	a.works.begin(appWork{Operation: cid, Step: "create"}, "", body.Plan)
-	go a.followDeploy(s.Username, ownPluginID, cid, audit.ContainerDeployed)
+	done := audit.ContainerDeployed
+	if a.works.changes(body.Plan) {
+		done = audit.ContainerSettingsChanged
+	}
+	go a.followDeploy(s.Username, ownPluginID, cid, done)
 	writeJSON(w, http.StatusOK, packageResponse{SchemaVersion: PluginsSchemaVersion, Code: string(code), Operation: cid})
 }
 

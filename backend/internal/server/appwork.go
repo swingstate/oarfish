@@ -13,7 +13,7 @@ import (
 // was left, so that a failure is not missed. It is kept in memory only.
 type appWork struct {
 	Operation string `json:"operation"`
-	// Step is deploy, create, update, update_back, update_forget or remove_data.
+	// Step is deploy, create, update, update_back, update_forget, remove_data or settings_set.
 	Step string `json:"step"`
 	// App is the id of an app of the list, Own the name of an own container.
 	App string `json:"app,omitempty"`
@@ -25,11 +25,12 @@ type appWork struct {
 // appWorks keeps the last work and the names it needs: a step names a container
 // or a plan by its id.
 type appWorks struct {
-	mu   sync.Mutex
-	last *appWork
-	rows []brokerclient.Container
-	plan string
-	own  string
+	mu     sync.Mutex
+	last   *appWork
+	rows   []brokerclient.Container
+	plan   string
+	own    string
+	change bool
 }
 
 // listed keeps the containers of the newest list.
@@ -40,10 +41,10 @@ func (w *appWorks) listed(rows []brokerclient.Container) {
 }
 
 // planned keeps the name of the own container of the newest plan.
-func (w *appWorks) planned(plan, name string) {
+func (w *appWorks) planned(plan, name string, change bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	w.plan, w.own = plan, name
+	w.plan, w.own, w.change = plan, name, change
 }
 
 // begin keeps a work that was accepted. container names the app of an update,
@@ -56,8 +57,18 @@ func (w *appWorks) begin(work appWork, container, plan string) {
 	}
 	if plan != "" && plan == w.plan {
 		work.Own = w.own
+		if w.change {
+			work.Step = "settings_set"
+		}
 	}
 	w.last = &work
+}
+
+// changes reports whether the plan changes a container that is there.
+func (w *appWorks) changes(plan string) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return plan != "" && plan == w.plan && w.change
 }
 
 // end keeps a failure and forgets a work that did what it should. An update
@@ -67,7 +78,7 @@ func (w *appWorks) end(operation string, code brokerclient.Code) {
 	defer w.mu.Unlock()
 	switch {
 	case w.last == nil || w.last.Operation != operation:
-	case code == brokerclient.CodeSuccess, code == brokerclient.CodeAlreadyInState && w.last.Step == "update":
+	case code == brokerclient.CodeSuccess, code == brokerclient.CodeAlreadyInState && (w.last.Step == "update" || w.last.Step == "settings_set"):
 		w.last = nil
 	default:
 		w.last.Result = string(code)

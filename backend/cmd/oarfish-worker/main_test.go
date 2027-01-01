@@ -60,7 +60,7 @@ func TestProbeWritesTheResult(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The same line is the golden text of the broker's test (decodeResult).
-	want := `{"v":1,"correlation_id":"` + testCID + `","op":"worker.probe","class":"hostread","code":"success","catalogue_version":40,"worker_version":"worker-34"}` + "\n"
+	want := `{"v":1,"correlation_id":"` + testCID + `","op":"worker.probe","class":"hostread","code":"success","catalogue_version":42,"worker_version":"worker-34"}` + "\n"
 	if string(got) != want {
 		t.Fatalf("result %q, want %q", got, want)
 	}
@@ -212,6 +212,7 @@ var extraImports = map[string]bool{
 	"github.com/swingstate/oarfish/backend/internal/backup":        true,
 	"github.com/swingstate/oarfish/backend/internal/owncontainer":  true,
 	"github.com/swingstate/oarfish/backend/internal/containerview": true,
+	"github.com/swingstate/oarfish/backend/internal/appsettings":   true,
 	// The radio sticks (ADR 0019 A26): the form of an ID and the list of sysfs.
 	"github.com/swingstate/oarfish/backend/internal/sticks": true,
 	"golang.org/x/crypto/argon2":                            true,
