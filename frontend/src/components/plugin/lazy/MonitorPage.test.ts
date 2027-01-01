@@ -1,7 +1,7 @@
 import { cleanup, render, screen } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, test, vi } from 'vitest';
 import MonitorPage from './MonitorPage.svelte';
-import { monitorScenario, monitorScenarioNames } from '../../../lib/monitor.fixtures';
+import { monitorHistory, monitorScenario, monitorScenarioNames } from '../../../lib/monitor.fixtures';
 import { forgetMonitor } from '../../../lib/monitor.svelte';
 import { installMonitorMock } from '../../../dev/monitorMock';
 import type { PluginEntry } from '../../../lib/plugins.svelte';
@@ -27,6 +27,9 @@ function serve(scenario: string, checkStatus = 200): void {
     if (url.includes('/api/v1/monitor/check')) {
       return new Response(JSON.stringify({ schema_version: 1, code: 'success' }), { status: checkStatus });
     }
+    if (url.includes('/api/v1/monitor/history')) {
+      return new Response(JSON.stringify(monitorHistory(scenario)));
+    }
     if (url.includes('/api/v1/monitor/settings')) {
       return new Response(JSON.stringify(data));
     }
@@ -43,17 +46,44 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-test('one row per check with state, last run, interval and the button', async () => {
+test('the three areas show every check, each area with its last run and one button', async () => {
   serve('monitor-ok');
   render(MonitorPage, { plugin, view: 'overview' });
   await vi.waitFor(() => expect(screen.getByText('Temperatur')).toBeTruthy());
+  for (const area of ['Hardware', 'Speicher', 'Updates und Software']) {
+    expect(screen.getByRole('heading', { name: area })).toBeTruthy();
+  }
   // Thirteen checks of the seven jobs.
   for (const name of ['Temperatur', 'Lüfter', 'Strom', 'Plattenplatz', 'RAID-Zustand', 'Laufwerksgesundheit', 'Neue Oarfish-Version', 'Neue App-Liste', 'Eigene Container', 'Systemupdates', 'Apps', 'App-Updates', 'Automatische Updates']) {
     expect(screen.getByText(name)).toBeTruthy();
   }
-  expect(screen.getAllByText('Jetzt prüfen').length).toBe(13);
-  expect(screen.getAllByText('Alle 5 Minuten').length).toBeGreaterThan(0);
-  expect(screen.getAllByText(/Zuletzt/).length).toBeGreaterThan(0);
+  expect(screen.getAllByText('Jetzt prüfen').length).toBe(3);
+  expect(screen.getAllByText(/Zuletzt/).length).toBe(3);
+  expect(screen.getByText('52 °C')).toBeTruthy();
+  expect(screen.getByText('/srv/data')).toBeTruthy();
+  expect(screen.getByTestId('mon-hints').textContent).toBe('Hinweise: 0');
+});
+
+test('the history draws the chosen series with its thresholds and both ranges', async () => {
+  serve('monitor-finding');
+  render(MonitorPage, { plugin, view: 'overview' });
+  await vi.waitFor(() => expect(screen.getByRole('img', { name: /^Verlauf Temperatur/ })).toBeTruthy());
+  expect(screen.getByText('Hinweis ab 70 °C')).toBeTruthy();
+  expect(screen.getByText('kritisch ab 80 °C')).toBeTruthy();
+  expect(screen.getByText(/in etwa 12 Tagen voll/)).toBeTruthy();
+  (screen.getByRole('button', { name: '30 Tage' }) as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(screen.getByText('vor 30 Tagen')).toBeTruthy());
+  (screen.getByRole('button', { name: 'Verlauf von Lüfter zeigen' }) as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(screen.getByRole('img', { name: /^Verlauf Lüfter/ })).toBeTruthy());
+  expect(screen.queryByText('Hinweis ab 70 °C')).toBeNull();
+});
+
+test('without a history there is no range and no chart, and the page says how to switch it on', async () => {
+  serve('monitor-never');
+  render(MonitorPage, { plugin, view: 'overview' });
+  await vi.waitFor(() => expect(screen.getByText(/Der Verlauf ist aus/)).toBeTruthy());
+  expect(screen.queryByRole('button', { name: '30 Tage' })).toBeNull();
+  expect(vi.mocked(fetch).mock.calls.some(([u]) => String(u).includes('/history'))).toBe(false);
 });
 
 test('what is not there says nicht vorhanden, never in Ordnung', async () => {
@@ -75,27 +105,26 @@ test('a finding and a failed check show their state', async () => {
   await vi.waitFor(() => expect(screen.getAllByText('Fehlgeschlagen').length).toBeGreaterThan(0));
 });
 
-test('Jetzt prüfen runs the job and locks the button for a minute', async () => {
+test('Jetzt prüfen runs the jobs of its area and locks the button for a minute', async () => {
   serve('monitor-ok');
   render(MonitorPage, { plugin, view: 'overview' });
-  await vi.waitFor(() => expect(screen.getAllByText('Jetzt prüfen').length).toBe(13));
-  const button = screen.getAllByText('Jetzt prüfen')[0] as HTMLButtonElement;
-  button.click();
-  await vi.waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([u]) => String(u).includes('/api/v1/monitor/check'))).toBe(true));
-  const call = vi.mocked(fetch).mock.calls.find(([u]) => String(u).includes('/api/v1/monitor/check'));
-  expect(JSON.parse(String(call?.[1]?.body))).toEqual({ job: 'sensors' });
-  // The button waits, it does not run again at once. The five rows of the
-  // sensors job share its lock, so eight buttons keep their text.
-  await vi.waitFor(() => expect(screen.getAllByText('Jetzt prüfen').length).toBe(8));
+  await vi.waitFor(() => expect(screen.getAllByText('Jetzt prüfen').length).toBe(3));
+  (screen.getByTestId('mon-run-hardware') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect((screen.getByTestId('mon-run-hardware') as HTMLButtonElement).textContent).not.toContain('Jetzt prüfen'));
+  const calls = vi.mocked(fetch).mock.calls.filter(([u]) => String(u).includes('/api/v1/monitor/check'));
+  expect(calls.map(([, init]) => JSON.parse(String(init?.body)))).toEqual([{ job: 'sensors' }]);
+  // Storage can still check the drives.
+  expect((screen.getByTestId('mon-run-storage') as HTMLButtonElement).disabled).toBe(false);
 });
 
-test('a job that is off shows Aus and its button is disabled', async () => {
+test('a job that is off shows Aus and is not run', async () => {
   serve('monitor-off-job');
   render(MonitorPage, { plugin, view: 'overview' });
   await vi.waitFor(() => expect(screen.getByText('Aus')).toBeTruthy());
-  const row = screen.getByText('Laufwerksgesundheit').closest('li');
-  const button = row?.querySelector('button') as HTMLButtonElement;
-  expect(button.disabled).toBe(true);
+  (screen.getByTestId('mon-run-storage') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([u]) => String(u).includes('/api/v1/monitor/check'))).toBe(true));
+  const jobs = vi.mocked(fetch).mock.calls.filter(([u]) => String(u).includes('/api/v1/monitor/check')).map(([, init]) => JSON.parse(String(init?.body)).job);
+  expect(jobs).toEqual(['sensors']);
 });
 
 test('the settings dialog lists the jobs with their intervals', async () => {
@@ -106,6 +135,7 @@ test('the settings dialog lists the jobs with their intervals', async () => {
   await vi.waitFor(() => expect(screen.getByText('Einstellungen der Überwachung')).toBeTruthy());
   // The checkbox labels are the job names only; the intro sentence carries
   // the meaning (corrected 2027-01-01).
+  expect(screen.getByLabelText('Verlauf aufzeichnen')).toBeTruthy();
   for (const name of ['Hardware-Werte', 'Laufwerksgesundheit', 'Oarfish-Version', 'App-Liste', 'Systemupdates', 'Apps']) {
     expect(screen.getAllByText(name).length).toBeGreaterThan(0);
   }

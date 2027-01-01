@@ -938,6 +938,37 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `alertNext` | Nächster Schritt | Next step |
 | `alertMeasured` | Gemessen {read_at} | Measured {read_at} |
 | `monIntro` | Sie prüft Hardware, Laufwerke, Apps und Updates nach einem Zeitplan. Befunde stehen bei den Hinweisen. | It checks hardware, drives, apps and updates on a schedule. Findings appear with the alerts. |
+| `monHints` | Hinweise: {n} | Findings: {n} |
+| `monGood` | In Ordnung: {n} | In order: {n} |
+| `monRange` | Zeitraum | Range |
+| `monRangeDay` | 24 Stunden | 24 hours |
+| `monRangeMonth` | 30 Tage | 30 days |
+| `monAreaHardware` | Hardware | Hardware |
+| `monAreaStorage` | Speicher | Storage |
+| `monAreaSoftware` | Updates und Software | Updates and software |
+| `monAppsMemory` | Speicher der Apps | Memory of the apps |
+| `monCelsius` | {n} °C | {n} °C |
+| `monRpm` | {n} U/min | {n} rpm |
+| `monPercent` | {n} % | {n} % |
+| `monPowerStable` | stabil | stable |
+| `monLimitRelevant` | Hinweis ab {value} | Finding from {value} |
+| `monLimitCritical` | kritisch ab {value} | critical from {value} |
+| `monChartLabel` | Verlauf {name}, zuletzt {value} | History of {name}, last {value} |
+| `monShowChart` | Verlauf von {name} zeigen | Show the history of {name} |
+| `monStripLabel` | {name}: {total} Werte, davon mit Hinweis: {count} | {name}: {total} values, with a finding: {count} |
+| `monAgoDay` | vor 24 Stunden | 24 hours ago |
+| `monAgoMonth` | vor 30 Tagen | 30 days ago |
+| `monNow` | jetzt | now |
+| `monNoValues` | Noch keine Werte. Sie kommen mit den nächsten Prüfungen. | No values yet. They come with the next checks. |
+| `monHistoryOff` | Der Verlauf ist aus. Sie können ihn in den Einstellungen einschalten. | The history is off. You can switch it on in the settings. |
+| `monHistorySwitch` | Verlauf aufzeichnen | Record a history |
+| `monHistoryHelp` | 24 Stunden im Arbeitsspeicher, 30 Tage mit einem Wert je Tag. Ausschalten löscht den Verlauf. | 24 hours in memory, 30 days with one value a day. Switching off deletes the history. |
+| `monFullIn` | bei diesem Tempo in etwa {n} Tagen voll | at this rate full in about {n} days |
+| `monVersionThere` | Version {version} ist da | Version {version} is available |
+| `monCountWaiting` | Warten: {count} | Waiting: {count} |
+| `monAppsCount` | Installiert: {count} | Installed: {count} |
+| `monAutoWindow` | nachts zwischen 3 und 5 Uhr | at night between 3 and 5 |
+| `monView` | Ansehen | View |
 | `monSettings` | Einstellungen | Settings |
 | `monSettingsTitle` | Einstellungen der Überwachung | Monitoring settings |
 | `monSettingsIntro` | Wählen Sie je Bereich, ob er regelmäßig prüft und wie oft. | Choose for each area whether it checks regularly and how often. |
