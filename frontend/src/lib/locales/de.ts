@@ -971,6 +971,7 @@ export const deUi = {
   aboutNews: 'Was ist neu',
   aboutNewsLoading: 'Wird geladen …',
   aboutNewsClose: 'Schließen',
+  toastClose: 'Hinweis schließen',
   aboutSource: 'Quellcode',
   aboutDocs: 'Dokumentation',
   aboutReport: 'Fehler melden',

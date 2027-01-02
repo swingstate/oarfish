@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import Toaster from '../Toaster.svelte';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import PluginsPage from './lazy/PluginsPage.svelte';
 import { adoptAdmin, clearAdmin } from '../../lib/adminState.svelte';
@@ -104,6 +105,7 @@ describe('page "Erweiterungen" (specification 7.2, 7.3)', () => {
   it('removes with the data by default, and keeps it when the person chooses', async () => {
     adoptAdmin({ open: true, remaining_seconds: 600 });
     const { posts } = stub([probeEntry('installed')]);
+    render(Toaster);
     render(PluginsPage);
     await fireEvent.click(await screen.findByTestId('plg-remove'));
     expect(((await screen.findByTestId('plg-remove-data')) as HTMLInputElement).checked).toBe(true);

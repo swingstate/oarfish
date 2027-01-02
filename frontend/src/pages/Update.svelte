@@ -15,6 +15,7 @@
   import { withAdmin } from '../lib/admin.svelte';
   import { formatBytes, formatDateTime } from '../lib/format';
   import { fmt, t } from '../lib/i18n';
+  import { showToast } from '../lib/toast.svelte';
   import { createOsUpdates } from '../lib/os.svelte';
   import type { KeyValueItem, Tone } from '../lib/ui';
   import {
@@ -337,7 +338,8 @@
     const r = await discardUpdate(version);
     discarding = false;
     if (!alive || (!r.ok && r.kind === 'session')) return;
-    discardMessage = r.ok ? { text: t.updDiscarded, tone: 'success', seq: ++seq } : { text: failureText(r), tone: 'critical', seq: ++seq };
+    if (r.ok) showToast(t.updDiscarded, 'upd-discard-message');
+    else discardMessage = { text: failureText(r), tone: 'critical', seq: ++seq };
     await refresh();
   }
 

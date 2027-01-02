@@ -1,5 +1,6 @@
 // The card of the operating system and the row of Tailscale on the page Update
 // (OSU1), and what the page says right after an update.
+import Toaster from '../Toaster.svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import Update from '../../pages/Update.svelte';
@@ -117,6 +118,7 @@ describe('updates of the operating system', () => {
     serve(state({ plan: plan({ packages: [] }) }), {
       'GET /api/v1/os/operation': () => [200, { schema_version: 1, operation: { name: 'os.refresh', done: true, phase: '', step: 2, steps: 2, result: 'success' } }],
     });
+    render(Toaster);
     render(Update);
     await fireEvent.click(await screen.findByTestId('os-refresh'));
     await waitFor(() => expect(screen.getByTestId('os-message').textContent).toContain(t.osFoundNone), { timeout: 4000 });

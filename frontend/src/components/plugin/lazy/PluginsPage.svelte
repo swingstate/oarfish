@@ -15,6 +15,7 @@
   import { sectionHref } from '../../../lib/connectivity';
   import { loadFilesAvailable } from '../../../lib/files.svelte';
   import { fmt, has, msg, t } from '../../../lib/i18n';
+  import { showToast } from '../../../lib/toast.svelte';
   import {
     fetchPluginDetail,
     loadPlugins,
@@ -107,7 +108,9 @@
     busy = null;
     dialog = null;
     if (r === null) return; // cancelled: nothing was sent
-    message = r.ok ? { id: p.id, ...doneText(r.value) } : { id: p.id, text: t[pluginErrorKey(r.code)], tone: 'critical' };
+    const said: { text: string; tone: Tone } = r.ok ? doneText(r.value) : { text: t[pluginErrorKey(r.code)], tone: 'critical' };
+    if (said.tone === 'success') showToast(said.text);
+    else message = { id: p.id, ...said };
     await load();
   }
 

@@ -25,6 +25,7 @@
   import { driveProblems, readViews, saveViews, viewOf, withView, type Problem, type View } from '../../lib/driveFaults';
   import { formatPercent } from '../../lib/format';
   import { fmt, has, msg, t } from '../../lib/i18n';
+  import { showToast } from '../../lib/toast.svelte';
   import type { Snapshot } from '../../lib/metrics';
   import { capacityWarning } from '../../lib/storage';
   import type { Tone } from '../../lib/ui';
@@ -77,7 +78,10 @@
     };
   });
 
-  const say = (tone: Tone, text: string) => (note = { tone, text, seq: ++seq });
+  const say = (tone: Tone, text: string): void => {
+    if (tone === 'success') showToast(text, 'storage-note');
+    else note = { tone, text, seq: ++seq };
+  };
 
   async function readHealth(fresh: boolean): Promise<void> {
     const r = await fetchHealth(fresh);

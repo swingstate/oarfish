@@ -5,6 +5,7 @@
   import { loadBackupState } from '../../../lib/backupState.svelte';
   import { filesAvailable, filesErrorText, joinPath, placeText } from '../../../lib/files.svelte';
   import { fmt, t } from '../../../lib/i18n';
+  import { showToast } from '../../../lib/toast.svelte';
   import Card from '../../Card.svelte';
   import FormField from '../../FormField.svelte';
   import FormMessage from '../../FormMessage.svelte';
@@ -18,7 +19,6 @@
   let again = $state('');
   let busy = $state(false);
   let error = $state<string | null>(null);
-  let done = $state<string | null>(null);
   let target = $state<'download' | 'place'>('download');
   // Where the folder of the backups lies, and its name. A null path is the own
   // folder on the system drive, which is looked up when it is needed.
@@ -47,7 +47,6 @@
 
   async function create(event: SubmitEvent): Promise<void> {
     event.preventDefault();
-    done = null;
     error = null;
     if ([...password].length < MIN_BACKUP_PASSWORD) error = t['backupErr.weak_password'];
     else if (password !== again) error = t.backupMismatch;
@@ -81,10 +80,10 @@
         error = filesErrorText(written.code, written.retryAfter);
         return;
       }
-      done = fmt('backupStored', { place: placeText(root, dir), name });
+      showToast(fmt('backupStored', { place: placeText(root, dir), name }));
     } else {
       save(r.file);
-      done = t.backupDone;
+      showToast(t.backupDone);
     }
     password = again = '';
     // Only now the notice may go.
@@ -110,7 +109,6 @@
     </div>
     <p class="hint">{t.backupPasswordHelp}</p>
     {#if error}<FormMessage tone="critical">{error}</FormMessage>{/if}
-    {#if done}<FormMessage tone="success">{done}</FormMessage>{/if}
     <div class="actions">
       <button type="submit" class="primary" disabled={busy || sections.length === 0}>{busy ? t.backupBusy : toPlace ? t.backupStore : t.backupCreate}</button>
     </div>

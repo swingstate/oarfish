@@ -4,6 +4,8 @@
   import AppShell from './components/AppShell.svelte';
   import AuthShell from './components/AuthShell.svelte';
   import EmptyState from './components/EmptyState.svelte';
+  import Toaster from './components/Toaster.svelte';
+  import { clearToasts } from './lib/toast.svelte';
   import UpdateNotice from './components/UpdateNotice.svelte';
   import UserMenu from './components/UserMenu.svelte';
   import Lazy from './components/plugin/Lazy.svelte';
@@ -104,6 +106,7 @@
     username = '';
     forgetPlugins();
     forgetFiles();
+    clearToasts();
     phase = 'login';
   }
 
@@ -123,6 +126,7 @@
       firstStart = false;
       forgetPlugins();
       forgetFiles();
+      clearToasts();
       if (reason === 'setup_required') {
         phase = 'setup';
       } else {
@@ -213,6 +217,8 @@
     document.title = power !== null || phase === 'app' || phase === 'setup' || phase === 'onboarding' || phase === 'login' ? `${title} · ${t.brandName}` : t.brandName;
   });
 </script>
+
+<Toaster />
 
 {#if power !== null && powerOf !== null}
   <AuthShell>

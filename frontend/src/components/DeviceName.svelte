@@ -3,6 +3,7 @@
   import { withAdmin } from '../lib/admin.svelte';
   import { hostnameTyped, hostnameValid, localUrl, openedUnderAnotherName } from '../lib/hostname';
   import { fmt, t } from '../lib/i18n';
+  import { showToast } from '../lib/toast.svelte';
   import { confirmChange, lanUrl, setHostname, type HostnameView, type SettingsView } from '../lib/settings';
   import { settingsErrorText } from '../lib/settingsErrors';
   import type { Tone } from '../lib/ui';
@@ -103,7 +104,7 @@
     busy = false;
     if (r === null) return;
     if (r.ok) {
-      message = { text: t.hnConfirmed, tone: 'success', seq: ++seq };
+      showToast(t.hnConfirmed, 'device-name-message');
       onview(r.view);
       await tick();
       opener?.focus();

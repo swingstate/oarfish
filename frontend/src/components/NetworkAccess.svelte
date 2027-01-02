@@ -3,6 +3,7 @@
   import { withAdmin } from '../lib/admin.svelte';
   import { formatDateTime } from '../lib/format';
   import { fmt, t } from '../lib/i18n';
+  import { showToast } from '../lib/toast.svelte';
   import {
     colonHex,
     confirmChange,
@@ -88,6 +89,7 @@
   }
 
   function say(text: string, tone: Tone): void {
+    if (tone === 'success') return showToast(text, 'lan-message');
     message = { text, tone, seq: ++seq };
   }
 
