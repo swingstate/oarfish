@@ -85,6 +85,8 @@
   let formError = $state<{ text: string; field: UpdateErrorField } | null>(null);
   let errorSeq = $state(0);
   let applyButton: HTMLButtonElement | undefined = $state();
+  let notesOpen = $state(false);
+  let notesButton: HTMLButtonElement | undefined = $state();
   let submitButton: HTMLButtonElement | undefined = $state();
 
   // Progress and restart.
@@ -469,6 +471,27 @@
   <div class="actions"><button type="button" onclick={() => (channelHelp = false)}>{t.updChannelHelpClose}</button></div>
 </Dialog>
 
+<!-- The notes of the version on offer, readable before anything starts. -->
+{#if st?.available && notesOpen}
+  {@const a = st.available}
+  <Dialog id="upd-notes-dialog" medium title={t.updNotesHeading} onclose={() => (notesOpen = false)} returnFocus={notesButton}>
+    <div class="news">
+      <p class="hint num">{fmt('versionLine', { version: a.version })}</p>
+      <!-- Release notes are untrusted: one text node, never markup (ADR 0010 U9). The box scrolls, so it
+           takes the focus to be scrolled with the keyboard (WCAG 2.1.1). -->
+      {#if a.notes.trim() === ''}
+        <p data-testid="upd-notes-empty">{t.updNotesEmpty}</p>
+      {:else}
+        <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+        <div class="notes-text" role="group" aria-label={t.updNotesHeading} tabindex="0" data-testid="upd-notes">{a.notes}</div>
+      {/if}
+      <div class="buttons">
+        <button type="button" onclick={() => (notesOpen = false)} data-testid="upd-notes-close">{t.aboutNewsClose}</button>
+      </div>
+    </div>
+  </Dialog>
+{/if}
+
 <div data-testid="update">
   {#if !embedded}<PageHeader title={t.updateTitle} />{/if}
 
@@ -544,7 +567,10 @@
             {#if st.available}
               <div class="box new">
                 <p class="overline">{t.updAvailableHeading}</p>
-                <p class="version num" data-testid="upd-available-version">{st.available.version}</p>
+                <div class="offered">
+                  <p class="version num" data-testid="upd-available-version">{st.available.version}</p>
+                  <button type="button" class="explain" bind:this={notesButton} aria-haspopup="dialog" onclick={() => (notesOpen = true)} data-testid="upd-notes-open">{t.updNotesHeading}</button>
+                </div>
               </div>
             {/if}
           </div>
@@ -683,20 +709,6 @@
               </div>
             </form>
           </section>
-        {/if}
-
-        {#if st.available}
-          <details class="part" data-testid="upd-notes-card">
-            <summary>{t.updNotesHeading}</summary>
-            {#if st.available.notes.trim() === ''}
-              <p class="secondary">{t.updNotesEmpty}</p>
-            {:else}
-              <!-- Release notes are untrusted: one text node, never markup (ADR 0010 U9). The box scrolls, so it
-                   takes the focus to be scrolled with the keyboard (WCAG 2.1.1). -->
-              <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-              <div class="notes-text" role="group" aria-label={t.updNotesHeading} tabindex="0" data-testid="upd-notes">{st.available.notes}</div>
-            {/if}
-          </details>
         {/if}
 
         {#if st.last_result && needsReport(st.last_result) && !watching && restart === 'none'}
@@ -891,6 +903,14 @@
     overflow-wrap: anywhere;
   }
 
+  .offered {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    column-gap: var(--space-3);
+  }
+
   .calm {
     display: flex;
     align-items: center;
@@ -949,7 +969,12 @@
     max-height: 40vh;
   }
 
-  .confirm {
+  .news .notes-text {
+    max-height: 55vh;
+  }
+
+  .confirm,
+  .news {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-2);
