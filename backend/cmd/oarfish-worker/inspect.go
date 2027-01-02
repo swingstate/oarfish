@@ -1,8 +1,8 @@
 // containers.inspect and containers.logs (ADR 0019 C4, A21; ORB-CNT-003,
 // -004): what one container is set up with, and the end of what it wrote. Both
 // name a container by an id of a list made a moment before. Of an inspection
-// only the members below are read: no environment, command, entry point, label
-// or folder of the hardware. A log is masked before it leaves this program and
+// only the members below are read: no environment, command, entry point or
+// label. A bind mount names its folder of the hardware (A31). A log is masked before it leaves this program and
 // is shown to a person in the administration mode only, because it may hold a
 // secret that no rule knows.
 
@@ -83,6 +83,7 @@ func parseInspect(out []byte) (*containerview.Details, error) {
 		} `json:"NetworkSettings"`
 		Mounts []struct {
 			Type        string `json:"Type"`
+			Source      string `json:"Source"`
 			Destination string `json:"Destination"`
 			RW          bool   `json:"RW"`
 		} `json:"Mounts"`
@@ -140,7 +141,12 @@ func parseInspect(out []byte) (*containerview.Details, error) {
 		if kind == "" {
 			continue
 		}
-		d.Mounts = append(d.Mounts, containerview.Mount{Kind: kind, Path: engineText(m.Destination, containerview.MaxPath), Write: m.RW})
+		mount := containerview.Mount{Kind: kind, Path: engineText(m.Destination, containerview.MaxPath), Write: m.RW}
+		// A volume lies in the engine's own folders, which help nobody.
+		if kind == "bind" {
+			mount.Source = engineText(m.Source, containerview.MaxPath)
+		}
+		d.Mounts = append(d.Mounts, mount)
 	}
 	if c.HostConfig.Memory > 0 {
 		d.MemoryLimitKiB = min(c.HostConfig.Memory/1024, maxSizeKiB)

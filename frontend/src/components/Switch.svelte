@@ -5,18 +5,20 @@
     checked: boolean;
     /** The visible name of the setting; it is also the accessible name. */
     label: string;
+    /** The name stands beside the switch already; it is kept for a screen reader. */
+    bare?: boolean;
     disabled?: boolean;
     onchange: (checked: boolean) => void;
     testid?: string;
   }
-  let { checked, label, disabled = false, onchange, testid }: Props = $props();
+  let { checked, label, bare = false, disabled = false, onchange, testid }: Props = $props();
 </script>
 
 <!-- A native checkbox with the role switch: name, state and keyboard come from the browser. The word beside
      the track says the state too, so it never depends on the colour. The page decides what is shown: the box
      goes back to `checked` until the new value arrives. -->
 <label class="switch" class:disabled>
-  <span class="name">{label}</span>
+  <span class={bare ? 'visually-hidden' : 'name'}>{label}</span>
   <input
     type="checkbox"
     role="switch"

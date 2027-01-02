@@ -582,7 +582,8 @@ Since TR1b-1 every action that changes something on the device needs the adminis
 - **Mesh-VPN** (contract 11.1, D-C132). The core asks `GET /api/v1/plugins/connectivity` once when the page opens and again when the plugin list changes; there is no timer. One row per plugin that provides `network.connectivity` or has a section on this page: its name, its state as a word ("Verbunden", "Verbindet", "Anmeldung nötig", "Getrennt", "Nicht installiert", "Bereits vorhanden", "Fehler", "Nicht lesbar"), its first IPv4 address with "Kopieren", and the link "Verwalten ›" to its tab in the card "Schnittstellen" (`#/network/<plugin id>`). After a change in that tab the core asks again. Software that Oarfish did not set up and nobody confirmed says "Bereits vorhanden", which is no fault (seen as "Fehler" in G9.3). Without any: "Kein Fernzugriff eingerichtet." and, while a plugin fits the device, the link "Erweiterungen ansehen". Local access stays complete without a provider (ORB-NET-004).
 - **Tab of a plugin** (D-C156). A plugin with a section on this page is managed in the card "Schnittstellen": in the tab of its interface (the one its provider names, else `<plugin id><number>`), below the values of the interface; while that interface is not there (not installed, not signed in), in a tab with the plugin's name. Three columns side by side: the values of the interface in one list, then under `h3` headings, each with a line below it, the plugin's name with its section (`Framed` with `bare`) and "Verwaltung" with the core's controls for its software (`HostUse`, `HostControl`, `HostPackage`); above them the notice when rights wait for a confirmation. The lines under "Verwaltung" carry no explaining sentence (each dialog says what it does), both removals share the line "Programm", and the result of an action ("Getrennt.") stands in its own line. The part is loaded when the tab is opened and stays when the interface appears, so an open sign-in is not lost. `#/network/<plugin id>` opens the page with this tab; without such a section the tab of the default route is chosen.
 - **Names of drives.** Where a place on a drive below `/mnt` is chosen or named (Speicherort of apps, folders of an own container, backup and restore, the place line of Dateien, the storage tile of the Dashboard), the drive is named by the name of its folder with a capital first letter, then its kind and, only for an array, its level: "Daten (NVME RAID 1)", "Stick (USB)" (`lib/driveNames.svelte.ts`, from `GET /api/v1/storage`). While the drives have not answered, the folder name stands alone.
-- **Page Apps, "Einstellungen"** (D-C157, ADR 0019 A16). The card "Verbrauch je App" (`AppsUsage.svelte`: a table with one line per app of Podman: CPU, memory with its limit, disk space and how much of it is data, and a last line for all apps; seven apps fit a laptop window without scrolling, a phone shows the name above the values; read every 3 seconds while shown, disk space once), then side by side "Neue Apps" (`AppLimits.svelte`: place, log, free space; "Übernehmen" appears with a change) and "Podman" (the plugin's view and the engine's actions). "Details" in the list, and the name in the table, open what belongs to one app (`AppDetails.svelte`): address, folder of its data, size of app and data, memory limit, image and its source, and below "Einstellungen anzeigen" (ports, folders, networks, state, restart) and "Protokoll anzeigen" (the last lines, "Mehr Zeilen"), both in the administration mode (`AppContent.svelte`, ADR 0019 A21). The counts of apps stand on "Apps" only.
+- **Page Apps, "Einstellungen"** (D-C157, ADR 0019 A16). The card "Verbrauch je App" (`AppsUsage.svelte`: a table with one line per app of Podman: CPU, memory with its limit, disk space and how much of it is data, and a last line for all apps; seven apps fit a laptop window without scrolling, a phone shows the name above the values; read every 3 seconds while shown, disk space once), then side by side "Neue Apps" (`AppLimits.svelte`: place, log, free space; "Übernehmen" appears with a change) and "Podman" (the plugin's view and the engine's actions). The name of an app, in the list and in this table, opens its window. The counts of apps stand on "Apps" only.
+- **Window of an app** (D-C207, ADR 0019 A30 and A31). One window for every container (`AppDetails.svelte`): mark, name, state and "Verified" in its head, then tabs of one height (`role="tablist"`, the arrow keys, Home and End), and one line of buttons at the foot. "Übersicht" (`AppOverview.svelte`): address, place, size, use, one line per image, then the updates. "Einstellungen" (`AppFields.svelte`): how the app is reached on the left, what it may take on the right. "Ordner" (`AppFolders.svelte`): each folder with its place on the drive, in the container, and the access. "Variablen" (`AppVariables.svelte`): name and value; lines of NAME=value can be pasted; an own container also has its arguments here. "Protokoll" (`AppLog.svelte`): how the container runs and the end of its log. Ports, folders and variables use one table (`AppTable.svelte`) with a round button to remove a line; a phone shows its columns below each other. An app of the list and an own container are changed here with one "Speichern" for all tabs; a tab with a mistake has a dot, and a refused change keeps what was typed. Any other container, and the folders of an app of the list, are shown in the same form without fields; its variables are not read. Every tab but the first is read when it is opened, in the administration mode, one question after the other. The round settings button in the list opens the window on "Einstellungen". Checked in headless Chromium with German texts: at 1470 × 800 the window fits without scrolling (an open choice of a folder scrolls inside it), and at 390 × 844 nothing is wider than the screen.
 - **Wi-Fi signal** (only for an interface of kind `wifi`): "-52 dBm, Linkqualität 58" and a plain word in parentheses. **The word is a proposal** (thresholds not measured): "gut" from -60 dBm, "mittel" from -70 dBm, "schwach" below. Without a level in dBm there is no word; without a signal line "Nicht verfügbar". The link quality is the driver's number.
 - **Hidden addresses** (task SF1 as changed by D-C132). An IPv6 address, a gateway or a server that contains a hardware address is never shown, and no note says so: a hidden router reads "Router über wlan0", a hidden address is left out.
 - **Not on the page:** any hardware address (decision 9), Bluetooth, a history over 24 hours, switches, an empty Ethernet card. The name of the wireless network is a row of its interface, read once per visit; without a name there is no row.
@@ -3107,8 +3108,6 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `appsPhaseCopying` | Einstellungen kopieren … | Copying settings … |
 | `appsPhaseRemoving` | Löschen … | Deleting … |
 | `appsPrevious` | Vorige Version | Previous version |
-| `appsPreviousSize` | Belegt | Takes |
-| `appsPreviousMost` | bis zu {size} | up to {size} |
 | `appsGoBack` | Zurück zur vorigen Version | Back to the previous version |
 | `appsBackText` | {name} wird kurz angehalten. Änderungen an den Einstellungen seit dem Update gehen verloren, Ihre Dateien bleiben. | {name} stops for a short time. Changes to its settings since the update are lost, your files stay. |
 | `ownBackText` | {name} wird kurz angehalten. Eigene Ordner werden wie vor dem Update, Änderungen seitdem gehen verloren. Vorhandene Ordner bleiben, wie sie sind. | {name} stops for a short time. Own folders become as they were before the update, changes since then are lost. Existing folders stay as they are. |
@@ -3391,10 +3390,7 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `appsSettingsMemoryHint` | So viel nimmt die App höchstens. | The app takes at most this much. |
 | `appsSettingsDefault` | Vorgabe | default |
 | `appsSettingsLogHint` | Ältere Zeilen werden verworfen. | Older lines are dropped. |
-| `appsSettingsAdvanced` | Erweitert | Advanced |
-| `appsSettingsEnv` | Umgebungsvariablen | Environment variables |
-| `appsSettingsEnvHint` | Eigene Umgebungsvariablen, eine pro Zeile als NAME=Wert. Die Namen stehen in der Anleitung der App. | Your own environment variables, one per line as NAME=value. The names are in the app’s manual. |
-| `appsEnvLine` | Keine gültige Zeile: {text} | Not a valid line: {text} |
+| `appsEnvLine` | Ungültiger Eintrag: {text} | Not a valid entry: {text} |
 | `appsEnvTwice` | {text} steht zweimal da. | {text} is there twice. |
 | `appsEnvLocked` | {text} setzt Oarfish selbst. | Oarfish sets {text} itself. |
 | `appsEnvLong` | Zu viele oder zu lange Variablen. | Too many or too long variables. |
@@ -3406,9 +3402,6 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `appsSettingsSave` | Speichern | Save |
 | `appsDetailClose` | Schließen | Close |
 | `appsListChecked` | Zuletzt geprüft: {time}. | Last checked: {time}. |
-| `appsContainer` | Container | Container |
-| `appsContainerShow` | Einstellungen anzeigen | Show settings |
-| `appsContainerAgain` | Einstellungen neu laden | Reload settings |
 | `appsHealth` | Selbsttest | Health check |
 | `appsHealthy` | Bestanden | Passed |
 | `appsUnhealthy` | Fehlgeschlagen | Failed |
@@ -3424,22 +3417,45 @@ All texts the interface says about itself are in one group, `deUi` in [`frontend
 | `appsExitCode` | Beendet mit Code | Ended with code |
 | `appsNetwork` | Netzwerk | Network |
 | `appsPorts` | Ports | Ports |
-| `appsPortInside` | {port} (nur im Container) | {port} (inside the container only) |
 | `appsNone` | Keine | None |
 | `appsMemoryLimit` | Grenze für Arbeitsspeicher | Memory limit |
 | `appsMemoryNow` | Arbeitsspeicher jetzt | Memory now |
 | `appsCpuNow` | CPU jetzt | CPU now |
-| `appsFolders` | Ordner im Container | Folders in the container |
-| `appsMountWrite` | (lesen und schreiben) | (read and write) |
-| `appsMountRead` | (nur lesen) | (read only) |
 | `appsLog` | Protokoll | Log |
-| `appsLogShow` | Protokoll anzeigen | Show log |
-| `appsLogAgain` | Protokoll neu laden | Reload log |
 | `appsLogMore` | Mehr Zeilen | More lines |
 | `appsLogEmpty` | Das Protokoll ist leer. | The log is empty. |
 | `appsLogCut` | Ältere Zeilen fehlen hier. | Older lines are missing here. |
 | `appsLogSecrets` | Erkannte Passwörter sind mit •••••• verdeckt. Prüfen Sie den Text trotzdem, bevor Sie ihn weitergeben. | Passwords that were recognised are hidden with ••••••. Check the text before you pass it on. |
 | `appsDisk` | Speicherplatz | Disk space |
+| `appsReach` | Erreichbarkeit | Access |
+| `appsOperation` | Betrieb | Operation |
+| `appsPortsNone` | Kein Port nach außen geöffnet. | No port is open to the outside. |
+| `appsPortAt` | erreichbar über Port {port} | reached at port {port} |
+| `appsPortClosed` | nur im Container | inside the container only |
+| `appsBoot` | Automatisch starten | Start automatically |
+| `appsBootHint` | Nach einem Neustart der Hardware. | After a restart of the hardware. |
+| `appsColHost` | Auf dem Laufwerk | On the drive |
+| `appsColInside` | Im Container | In the container |
+| `appsColAccess` | Zugriff | Access |
+| `appsAccessRead` | Nur lesen | Read only |
+| `appsAccessWrite` | Lesen und schreiben | Read and write |
+| `appsFolderOwn` | Eigener Ordner | Folder of its own |
+| `appsFolderPick` | Ordner wählen | Choose a folder |
+| `appsFolderMemory` | Nur im Arbeitsspeicher | In memory only |
+| `appsFolderVolume` | Internes Volume | Internal volume |
+| `appsFoldersFixed` | Diese Ordner gibt die App vor. | The app sets these folders. |
+| `appsFoldersNone` | Keine Ordner eingebunden. | No folders. |
+| `appsVarsNone` | Keine eigenen Variablen. | No variables of your own. |
+| `appsVarsHint` | Die Namen stehen in der Anleitung der App. Zeilen mit NAME=Wert lassen sich im Feld Name einfügen. | The names are in the app’s manual. Lines of NAME=value can be pasted into the field Name. |
+| `appsViewOnly` | Nicht über Oarfish eingerichtet, daher hier nicht änderbar. | Not set up through Oarfish, so it cannot be changed here. |
+| `appsPreviousSizeMost` | Belegt bis zu {size}. | Takes up to {size}. |
+| `ownUpdateHint` | Neue Version des Images suchen und installieren. | Look for a new version of the image and install it. |
+| `appsTabReading` | Wird gelesen … | Reading … |
+| `appsTabLocked` | Dafür ist das Anmeldepasswort nötig. | This needs your sign-in password. |
+| `appsTabUnlock` | Anzeigen | Show |
+| `appsTabFault` | Eingabe prüfen | Check the entry |
+| `appsReload` | Neu laden | Reload |
+| `appsDiscard` | Verwerfen | Discard |
 | `appsDiskParts` | davon Daten {data} | {data} of it data |
 | `appsMeasuring` | wird analysiert … | analysing … |
 | `appsUse` | Verbrauch je App | Use per app |

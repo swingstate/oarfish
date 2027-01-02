@@ -63,11 +63,13 @@ type Port struct {
 	Host  int    `json:"host,omitempty"`
 }
 
-// Mount is a folder as the container sees it.
+// Mount is a folder as the container sees it. Source is the folder of the
+// hardware behind a bind mount (A31); an engine's own volume has none.
 type Mount struct {
-	Kind  string `json:"kind"`
-	Path  string `json:"path"`
-	Write bool   `json:"write"`
+	Kind   string `json:"kind"`
+	Path   string `json:"path"`
+	Source string `json:"source,omitempty"`
+	Write  bool   `json:"write"`
 }
 
 // Log is the end of what a container wrote.
@@ -108,7 +110,9 @@ func (d *Details) Valid() bool {
 		!slices.ContainsFunc(d.Ports, func(p Port) bool {
 			return !port(p.Port) || !slices.Contains(protocols, p.Proto) || p.Host != 0 && !port(p.Host)
 		}) &&
-		!slices.ContainsFunc(d.Mounts, func(m Mount) bool { return !slices.Contains(MountKinds, m.Kind) || !text(m.Path, MaxPath) })
+		!slices.ContainsFunc(d.Mounts, func(m Mount) bool {
+			return !slices.Contains(MountKinds, m.Kind) || !text(m.Path, MaxPath) || !text(m.Source, MaxPath) || m.Source != "" && m.Kind != "bind"
+		})
 }
 
 // Valid says whether l keeps the bounds. A nil is not valid.

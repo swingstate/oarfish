@@ -22,9 +22,12 @@
     wide?: boolean;
     /** Between the two, for a dialog of several steps. */
     medium?: boolean;
+    /** Stands in the line of the title, before and after it. */
+    mark?: Snippet;
+    aside?: Snippet;
     children: Snippet;
   }
-  let { id, title, open = true, busy = false, onclose, returnFocus, wide = false, medium = false, children }: Props = $props();
+  let { id, title, open = true, busy = false, onclose, returnFocus, wide = false, medium = false, mark, aside, children }: Props = $props();
 
   let dialog: HTMLDialogElement | undefined = $state();
   let titleEl: HTMLElement | undefined = $state();
@@ -93,7 +96,11 @@
 <dialog bind:this={dialog} class:wide class:medium aria-labelledby="{id}-title" onkeydown={onKey} oncancel={onCancel} data-testid="{id}-dialog">
   {#if open}
     <div class="content">
-      <h2 id="{id}-title" tabindex="-1" bind:this={titleEl}>{title}</h2>
+      <div class="head">
+        {@render mark?.()}
+        <h2 id="{id}-title" tabindex="-1" bind:this={titleEl}>{title}</h2>
+        {@render aside?.()}
+      </div>
       {@render children()}
     </div>
   {/if}
@@ -133,7 +140,16 @@
     padding: var(--space-5);
   }
 
+  .head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+    min-width: 0;
+  }
+
   h2 {
+    min-width: 0;
     font-size: var(--text-lg);
   }
 

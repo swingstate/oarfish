@@ -745,7 +745,8 @@ export interface ContainerDetails {
   network?: string;
   networks?: string[];
   ports?: { port: number; proto: string; host?: number }[];
-  mounts?: { kind: string; path: string; write: boolean }[];
+  /** source: the folder of the hardware behind it, for a folder that is mounted. */
+  mounts?: { kind: string; path: string; source?: string; write: boolean }[];
   memory_limit_kib?: number;
   memory_kib?: number;
   cpu_percent?: number;

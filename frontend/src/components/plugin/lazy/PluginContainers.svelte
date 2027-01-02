@@ -12,8 +12,7 @@
   import AppPlace from './AppPlace.svelte';
   import ImagesCard from './ImagesCard.svelte';
   import AppLimits from './AppLimits.svelte';
-  import AppDetails from './AppDetails.svelte';
-  import AppSettings from './AppSettings.svelte';
+  import AppDetails, { type AppTab } from './AppDetails.svelte';
   import AppsUsage from './AppsUsage.svelte';
   import OwnContainer from './OwnContainer.svelte';
   import RegistryCard from './RegistryCard.svelte';
@@ -25,7 +24,7 @@
   import { withAdmin } from '../../../lib/admin.svelte';
   import { formatDateTime } from '../../../lib/format';
   import { fmt, has, t } from '../../../lib/i18n';
-  import { createOwn, fetchOwnSettings, type OwnPlan, type OwnSpec } from '../../../lib/ownContainer';
+  import { createOwn, type OwnPlan } from '../../../lib/ownContainer';
   import {
     chooseAppPlace,
     deployApp,
@@ -35,10 +34,8 @@
     fetchPackageOperation,
     knownContainers,
     removeApp,
-    fetchAppSettings,
     saveAppSettings,
     type AppSettingsChange,
-    type AppSettingsView,
     pluginErrorKey,
     sendContainerStep,
     setAppLimits,
@@ -66,7 +63,7 @@
   }
   let { plugin, generation = 0, settings, pollMs = 1500 }: Props = $props();
   let tab = $state<'apps' | 'settings'>('apps');
-  let detailed = $state<{ engine: string; row: Container } | null>(null);
+  let detailed = $state<{ engine: string; row: Container; tab?: AppTab } | null>(null);
   let only = $state('');
   let filter = $state('');
 
@@ -93,8 +90,6 @@
   let updating = $state<Container | null>(null);
   // The step on the version before the last update that waits for a yes.
   let reverting = $state<{ row: Container; step: 'update_back' | 'update_forget'; size: string | null } | null>(null);
-  // The settings of an app that were read, until the dialog closes.
-  let setting = $state<{ row: Container; view: AppSettingsView } | null>(null);
   // The search for a newer image of an own container found none.
   let current = $state(false);
   // What runs is the work on an own container.
@@ -112,7 +107,7 @@
 
   // Only where the place for app data is named.
   $effect(() => {
-    if (tab === 'settings' || adding) {
+    if (tab === 'settings' || adding || detailed) {
       void readSystemDrive();
       void readDriveNames();
     }
@@ -348,45 +343,8 @@
     follow(r.value);
   }
 
-  // The values are read in the administration mode; then the dialog opens.
-  async function openSettings(row: Container): Promise<void> {
-    busy = true;
-    error = null;
-    const r = await change(
-      () => fetchAppSettings(plugin.id, row.id),
-      (x) => !x.ok && x.code === 'admin_required',
-    );
-    busy = false;
-    if (r === null || !alive) return;
-    if (!r.ok) {
-      subject = called(row);
-      error = deployError(r.code);
-      return;
-    }
-    detailed = null;
-    setting = { row, view: r.value };
-  }
-
-  let ownEdit = $state<{ spec: OwnSpec; place: string } | null>(null);
-  async function openOwnSettings(row: Container): Promise<void> {
-    busy = true;
-    error = null;
-    const r = await change(
-      () => fetchOwnSettings(row.own!),
-      (x) => !x.ok && x.code === 'admin_required',
-    );
-    busy = false;
-    if (r === null || !alive) return;
-    if (!r.ok) {
-      subject = called(row);
-      error = ownError(r.code);
-      return;
-    }
-    detailed = null;
-    ownEdit = r.value;
-  }
-
-  async function saveSettings(row: Container, wanted: AppSettingsChange): Promise<void> {
+  // Both answer why it was refused; then the window stays open with what was typed.
+  async function saveSettings(row: Container, wanted: AppSettingsChange): Promise<string | null> {
     subject = called(row);
     work = 'settings_set';
     ownRun = null;
@@ -397,13 +355,11 @@
       (x) => !x.ok && x.code === 'admin_required',
     );
     busy = false;
-    setting = null;
-    if (r === null || !alive) return;
-    if (!r.ok) {
-      error = deployError(r.code);
-      return;
-    }
+    if (r === null || !alive) return null;
+    if (!r.ok) return deployError(r.code);
+    detailed = null;
     follow(r.value);
+    return null;
   }
 
   // The consent to automatic updates of one app.
@@ -422,7 +378,7 @@
     await load();
   }
 
-  async function create(plan: OwnPlan, name: string, changing = false): Promise<void> {
+  async function create(plan: OwnPlan, name: string, changing = false): Promise<string | null> {
     subject = name;
     work = changing ? 'settings_set' : 'create';
     ownRun = changing ? null : 'create';
@@ -433,14 +389,13 @@
       (x) => !x.ok && x.code === 'admin_required',
     );
     busy = false;
-    if (r === null || !alive) return;
+    if (r === null || !alive) return null;
+    if (!r.ok && changing) return ownError(r.code);
     adding = null;
-    ownEdit = null;
-    if (!r.ok) {
-      error = ownError(r.code);
-      return;
-    }
-    follow(r.value);
+    detailed = null;
+    if (r.ok) follow(r.value);
+    else error = ownError(r.code);
+    return null;
   }
 
   // A work was accepted: what failed before is over.
@@ -632,10 +587,10 @@
                       <button type="button" class="act" title={t[stepKeys[step]]} disabled={busy} onclick={() => (asked = { engine, row, step })} data-testid="cnt-{step}"><Icon name={step} /><span class="label">{t[stepKeys[step]]}</span></button>
                     {/each}
                     {#if row.settable && list?.deploy}
-                      <button type="button" class="gear" title={t.appsSettings} aria-label={fmt('appsSettingsOf', { name: called(row) })} disabled={busy || phase !== null} onclick={() => void openSettings(row)} data-testid="apps-row-settings"><Icon name="settings" /></button>
+                      <button type="button" class="gear" title={t.appsSettings} aria-label={fmt('appsSettingsOf', { name: called(row) })} disabled={busy || phase !== null} onclick={() => (detailed = { engine, row, tab: 'settings' })} data-testid="apps-row-settings"><Icon name="settings" /></button>
                     {/if}
                     {#if row.own && list?.create}
-                      <button type="button" class="gear" title={t.appsSettings} aria-label={fmt('appsSettingsOf', { name: called(row) })} disabled={busy || phase !== null} onclick={() => void openOwnSettings(row)} data-testid="apps-row-own-settings"><Icon name="settings" /></button>
+                      <button type="button" class="gear" title={t.appsSettings} aria-label={fmt('appsSettingsOf', { name: called(row) })} disabled={busy || phase !== null} onclick={() => (detailed = { engine, row, tab: 'settings' })} data-testid="apps-row-own-settings"><Icon name="settings" /></button>
                     {/if}
                     {#if (row.template && list?.deploy) || (row.own && list?.create)}
                       {#if row.update || row.own}
@@ -776,31 +731,6 @@
   />
 {/if}
 
-{#if ownEdit}
-  <OwnContainer
-    id="apps-own-set-{plugin.id}"
-    port={freePort}
-    place={ownEdit.place}
-    edit={ownEdit.spec}
-    {busy}
-    address={appAddress}
-    errorText={ownError}
-    oncreate={(plan, name) => void create(plan, name, true)}
-    onclose={() => (ownEdit = null)}
-  />
-{/if}
-
-{#if setting}
-  <AppSettings
-    id="apps-set-{plugin.id}"
-    name={called(setting.row)}
-    view={setting.view}
-    {busy}
-    onsave={(wanted) => setting && void saveSettings(setting.row, wanted)}
-    onclose={() => (setting = null)}
-  />
-{/if}
-
 {#if detailed}
   <!-- The row of the newest list: the one clicked may be of the last visit. -->
   {@const open = detailed}
@@ -810,6 +740,26 @@
     plugin={plugin.id}
     engine={open.engine}
     {row}
+    start={open.tab}
+    before={() => reading}
+    editable={!!list?.control && !!(row.own ? list.create : list.deploy)}
+    working={busy || phase !== null}
+    errorText={(code, own) => (own ? ownError(code) : errorText(code, open.engine))}
+    onsave={(wanted) => saveSettings(row, wanted)}
+    onplan={(plan, name) => create(plan, name, true)}
+    onstep={list?.control && !busy
+      ? (step) => {
+          asked = { engine: open.engine, row, step };
+          detailed = null;
+        }
+      : undefined}
+    onremove={list?.control && !busy && phase === null && ((row.template && list.deploy) || (row.own && list.create))
+      ? () => {
+          removeData = false;
+          removing = row;
+          detailed = null;
+        }
+      : undefined}
     verified={list?.verified}
     address={appAddress}
     onprevious={phase === null && !busy && (row.own ? list?.create : list?.deploy) && list?.control
@@ -823,7 +773,7 @@
     {searching}
     searched={searched ? t[searchedKeys[searched]] : null}
     onsearch={list?.deploy ? () => void search() : undefined}
-    onupdate={phase === null && !busy && list?.deploy && list?.control
+    onupdate={phase === null && !busy && (row.own ? list?.create : list?.deploy) && list?.control
       ? () => {
           updating = row;
           detailed = null;
