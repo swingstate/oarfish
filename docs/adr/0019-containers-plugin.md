@@ -513,3 +513,9 @@ Owner request in chat on 2026-12-29. Every app has the restart policy `always`, 
 - **Backup.** The backup carries these values (D-C206, ADR 0022 A6).
 - **Not checked:** nothing was run on a device.
 
+## Amendment A31: the folder behind a mount (D-C207)
+
+- **Changes A21.** The details of a container now name the folder of the hardware behind a bind mount (`source`, at most 200 characters). Without it a person cannot see where an app keeps what. A volume of the engine has no source in the answer.
+- **Unchanged.** The operation, its rights, the administration mode and the record in the audit log; environment, command and labels are still not read. No new operation, so the catalogue number stays.
+- **Older root side.** Without the field the page shows the place as not available.
+- **Not checked:** nothing was run on a device.

@@ -17,7 +17,7 @@ const inspected = `[{"RestartCount":2,
  "Mounts":[{"Type":"bind","Source":"/srv/oarfish-apps/x/data","Destination":"/data","RW":true},{"Type":"cgroup","Destination":"/c"}]}]`
 
 // Of an inspection only the named members are read: nothing of the
-// environment, the command or the folders of the hardware.
+// environment or the command.
 func TestParseInspect(t *testing.T) {
 	d, err := parseInspect([]byte(inspected))
 	if err != nil || !d.Valid() {
@@ -25,7 +25,7 @@ func TestParseInspect(t *testing.T) {
 	}
 	out, _ := json.Marshal(d)
 	want := `{"health":"healthy","restart":"always","restarts":2,"started":"2026-12-27T09:00:00Z","network":"pasta",` +
-		`"ports":[{"port":53,"proto":"udp"},{"port":80,"proto":"tcp","host":8081}],"mounts":[{"kind":"bind","path":"/data","write":true}],"memory_limit_kib":262144}`
+		`"ports":[{"port":53,"proto":"udp"},{"port":80,"proto":"tcp","host":8081}],"mounts":[{"kind":"bind","path":"/data","source":"/srv/oarfish-apps/x/data","write":true}],"memory_limit_kib":262144}`
 	if string(out) != want {
 		t.Errorf("got  %s\nwant %s", out, want)
 	}
