@@ -77,6 +77,24 @@ describe('a backup onto a drive', () => {
     expect(asked(fetch, '/api/v1/backup')).toHaveLength(0);
   });
 
+  it('forgets a chosen other folder when another drive is picked', async () => {
+    drives.mnt = [{ mount_point: '/mnt/daten' }];
+    const fetch = hardware(200);
+    const list = vi.fn(async (url: string, init?: RequestInit) =>
+      url === '/api/v1/files/list' ? json({ entries: [{ name: 'daten', kind: 'directory', size: 0, mtime: 0 }], total: 1, left_out: 0, more: false }) : fetch(url, init),
+    );
+    await save(list, async () => {
+      const select = screen.getByLabelText(t.backupDrive);
+      await fireEvent.change(select, { target: { value: ':other' } });
+      await fireEvent.click(screen.getByRole('button', { name: t['filesRoot.mnt'] }));
+      await fireEvent.click(await screen.findByRole('button', { name: 'daten/' }));
+      await fireEvent.change(select, { target: { value: 'daten' } });
+      await fireEvent.change(select, { target: { value: ':other' } });
+    });
+    expect((await screen.findByRole('alert')).textContent).toContain(t.backupNoPlace);
+    expect(asked(fetch, '/api/v1/backup')).toHaveLength(0);
+  });
+
   it('does not count as saved when it did not arrive', async () => {
     drives.mnt = [{ mount_point: '/mnt/daten' }];
     const fetch = hardware(403);

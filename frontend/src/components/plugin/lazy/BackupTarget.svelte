@@ -45,6 +45,9 @@
 
   function choose(value: string): void {
     picked = value;
+    // The folder list starts anew when it is shown again, so nothing chosen in
+    // it before may stay in force.
+    if (value !== OTHER) other = { root: '', path: '' };
     if (value === SYSTEM) onpick('home', null);
     else if (value === OTHER) onpick(other.path === '' ? '' : other.root, other.path);
     else onpick('mnt', value);
