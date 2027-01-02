@@ -9,6 +9,7 @@
   import PageHeader from '../components/PageHeader.svelte';
   import { errorText, type ErrorField } from '../lib/authErrors';
   import { fmt, has, msg, t } from '../lib/i18n';
+  import { showToast } from '../lib/toast.svelte';
   import { endSessions, fetchAccount, saveProfile, type Account, type AccountActivity } from '../lib/account';
   import { closeAdmin, ensureAdmin } from '../lib/admin.svelte';
   import { adminForSession, adminIsOpen, adminMinutesLeft } from '../lib/adminState.svelte';
@@ -75,7 +76,6 @@
   const activityShown = 5;
 
   function openPassword(): void {
-    done = false;
     error = null;
     changing = true;
   }
@@ -90,7 +90,6 @@
   let next = $state('');
   let repeat = $state('');
   let busy = $state(false);
-  let done = $state(false);
   let error = $state<{ text: string; field: ErrorField } | null>(null);
   let errorSeq = $state(0);
   let currentInput: HTMLInputElement | undefined = $state();
@@ -99,7 +98,6 @@
   async function submit(event: SubmitEvent): Promise<void> {
     event.preventDefault();
     if (busy) return;
-    done = false;
     let problem: { text: string; field: ErrorField } | null = null;
     if (current === '') problem = { text: t.errorRequired, field: 'current' };
     else if (passwordProblem(next)) problem = errorText(passwordProblem(next)!);
@@ -115,7 +113,7 @@
     busy = false;
     if (result.ok) {
       error = null;
-      done = true;
+      showToast(t.accountChanged, 'account-done');
       changing = false;
       return;
     }
@@ -174,7 +172,6 @@
     {#if saveFailed}<div class="wide"><FormMessage tone="critical">{t.accSaveFailed}</FormMessage></div>{/if}
 
     <Card id="signin" title={t.accSignIn} icon="lock" wide={!account}>
-      {#if done}<FormMessage tone="success" testid="account-done">{t.accountChanged}</FormMessage>{/if}
       <div class="acc-row">
         <span class="acc-key">{t.accPassword}</span>
         <span class="acc-value"></span>

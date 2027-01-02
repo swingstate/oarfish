@@ -45,6 +45,9 @@
 
   function choose(value: string): void {
     picked = value;
+    // The folder list starts anew when it is shown again, so nothing chosen in
+    // it before may stay in force.
+    if (value !== OTHER) other = { root: '', path: '' };
     if (value === SYSTEM) onpick('home', null);
     else if (value === OTHER) onpick(other.path === '' ? '' : other.root, other.path);
     else onpick('mnt', value);
@@ -62,12 +65,14 @@
   <div class="target" data-testid="backup-target">
     <div class="field">
       <label for="backup-drive">{t.backupDrive}</label>
-      <select id="backup-drive" value={picked} disabled={busy} onchange={(e) => choose(e.currentTarget.value)}>
-        {#each drives as name (name)}<option value={name}>{driveText(name)}</option>{/each}
-        <option value={SYSTEM}>{card ? t.appsPlaceCard : t.appsPlaceSystem}</option>
-        {#each shares as name (name)}<option value={name}>{fmt('backupShare', { name })}</option>{/each}
-        <option value={OTHER}>{t.backupOtherFolder}</option>
-      </select>
+      <span class="choose">
+        <select id="backup-drive" value={picked} disabled={busy} onchange={(e) => choose(e.currentTarget.value)}>
+          {#each drives as name (name)}<option value={name}>{driveText(name)}</option>{/each}
+          <option value={SYSTEM}>{card ? t.appsPlaceCard : t.appsPlaceSystem}</option>
+          {#each shares as name (name)}<option value={name}>{fmt('backupShare', { name })}</option>{/each}
+          <option value={OTHER}>{t.backupOtherFolder}</option>
+        </select>
+      </span>
     </div>
     <FormField id="backup-folder" label={t.backupFolderName} autocomplete="off" disabled={busy} bind:value={folder} />
   </div>
@@ -95,15 +100,51 @@
     font-weight: var(--weight-medium);
   }
 
+  /* Safari keeps its own small control unless the look is switched off; the
+     field then has the size of the folder name beside it. The chevron is drawn
+     here. */
+  .choose {
+    position: relative;
+    display: grid;
+  }
+
+  .choose::after {
+    content: '';
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-end: var(--space-4);
+    width: 0.4em;
+    height: 0.4em;
+    border-right: 2px solid currentColor;
+    border-bottom: 2px solid currentColor;
+    transform: translateY(-75%) rotate(45deg);
+    pointer-events: none;
+  }
+
   select {
+    appearance: none;
     width: 100%;
     min-height: 2.5rem;
-    padding: var(--space-2) var(--space-3);
+    padding: var(--space-2) var(--space-7) var(--space-2) var(--space-3);
     font: inherit;
+    text-overflow: ellipsis;
     color: var(--color-text);
     background: var(--color-surface);
     border: 1px solid var(--color-border-strong);
     border-radius: var(--radius-md);
+  }
+
+  select:disabled {
+    color: var(--color-text-disabled);
+    background: var(--color-surface-muted);
+  }
+
+  /* Phone, as the fields (FormField). */
+  @media (max-width: 39.999rem) {
+    select {
+      min-height: var(--target-touch);
+      font-size: 1rem;
+    }
   }
 
   .note {

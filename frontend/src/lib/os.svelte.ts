@@ -5,6 +5,7 @@ import { withAdmin } from './admin.svelte';
 import { fmt, t } from './i18n';
 import { getJSON } from './plugins.svelte';
 import { postJSON } from './session';
+import { showToast } from './toast.svelte';
 
 export type OsKind = 'security' | 'regular' | 'system' | 'tailscale' | 'kernel';
 export type OsGroup = 'security' | 'all' | 'tailscale' | 'kernel';
@@ -153,7 +154,9 @@ export function createOsUpdates(pollMs = 2000) {
     // The new list first, so that the old one is not offered again.
     await load();
     // What a check found is read from the new list.
-    message = action === 'refresh' && code === 'success' ? (plan && osCheckedMessage(plan)) : resultText(action, code);
+    const said = action === 'refresh' && code === 'success' ? (plan && osCheckedMessage(plan)) : resultText(action, code);
+    if (said?.tone === 'success') showToast(said.text, 'os-message');
+    else message = said;
     running = null;
   }
 

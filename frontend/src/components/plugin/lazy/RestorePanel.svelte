@@ -179,7 +179,7 @@
           <li>{a.name}: {appResult(a.result)}</li>
         {/each}
       </ul>
-      {#if report.sign_in_again}<FormMessage tone="success">{t.restoreSignIn}</FormMessage>{/if}
+      {#if report.sign_in_again}<FormMessage tone="information">{t.restoreSignIn}</FormMessage>{/if}
       <div class="actions">
         {#if report.sign_in_again}
           <button type="button" class="primary" onclick={() => location.reload()}>{t.restoreSignInButton}</button>

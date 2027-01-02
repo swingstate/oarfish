@@ -959,6 +959,7 @@ export const enUi: { [K in keyof typeof deUi]: string } = {
   aboutNews: 'What’s new',
   aboutNewsLoading: 'Loading …',
   aboutNewsClose: 'Close',
+  toastClose: 'Close message',
   aboutSource: 'Source code',
   aboutDocs: 'Documentation',
   aboutReport: 'Report a problem',

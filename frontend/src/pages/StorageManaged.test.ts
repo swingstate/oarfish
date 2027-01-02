@@ -1,6 +1,7 @@
 // The managed page Speicher (ADR 0018 ST-8, ST2; ORB-STO-005, -006, -008 to
 // -012): where a drive stands, what its row offers, the dialogs and what they
 // send, a change until its end, the arrays, health, both languages.
+import Toaster from '../components/Toaster.svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
 import Storage from './Storage.svelte';
@@ -37,6 +38,7 @@ async function open(server: ReturnType<typeof storageServer>, change: (m: Metric
       return server.reply(u.pathname, init?.body as string | undefined) ?? new Response(JSON.stringify(u.pathname === '/api/v1/metrics' ? metricsWith(change) : {}));
     }),
   );
+  render(Toaster);
   render(Storage);
   await screen.findByTestId('system');
   await vi.waitFor(() => expect(textOf('tile-smart')).not.toContain('…'));

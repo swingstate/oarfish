@@ -6,6 +6,7 @@
   import { checkAppList, type AppListResult } from '../../lib/appList';
   import { appName } from '../../lib/appTemplates';
   import { fmt, has, t } from '../../lib/i18n';
+  import { showToast } from '../../lib/toast.svelte';
   import { appsPage, fetchContainers, fetchPackageOperation, pluginErrorKey, updateApp, type Container, type ContainerList } from '../../lib/plugins.svelte';
 
   // The apps with a newer version, updated from here as on the page Apps.
@@ -18,7 +19,7 @@
   let updating = $state<string | null>(null);
   let searching = $state(false);
   let searched = $state<AppListResult | null>(null);
-  let message = $state<{ text: string; tone: 'success' | 'critical' } | null>(null);
+  let message = $state<{ text: string; tone: 'critical' } | null>(null);
   let alive = true;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let readFor = '';
@@ -81,7 +82,8 @@
       if (!alive) return;
       if ((r.ok && !r.value.done) || (!r.ok && ['network', 'unavailable', 'rate_limited'].includes(r.code))) return follow(id, operation, name);
       const code = r.ok ? (r.value.result ?? 'internal') : r.code;
-      message = code === 'success' ? { text: fmt('updAppDone', { name }), tone: 'success' } : { text: errorText(code, name), tone: 'critical' };
+      if (code === 'success') showToast(fmt('updAppDone', { name }), 'upd-app-message');
+      else message = { text: errorText(code, name), tone: 'critical' };
       await load(id);
       updating = null;
     }, pollMs);

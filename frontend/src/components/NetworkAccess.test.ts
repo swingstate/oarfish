@@ -1,6 +1,7 @@
 // The network settings on the page Netzwerk (D-C171; SET1, ONB2): LAN access,
 // certificate, device name and tailnet access, every state and refusal, the
 // countdown and the notice of a change that was taken back.
+import Toaster from './Toaster.svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import NetworkAccess from './NetworkAccess.svelte';
@@ -49,6 +50,7 @@ function serve(state: SettingsView, ...next: Reply[]): void {
 
 async function open(state: SettingsView, ...next: Reply[]): Promise<void> {
   serve(state, ...next);
+  render(Toaster);
   render(NetworkAccess);
   await screen.findByTestId('lan-addresses').catch(() => undefined);
   await waitFor(() => expect(screen.queryByText(t.setLoading)).toBeNull());

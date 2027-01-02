@@ -1,5 +1,6 @@
 // The update page (G6.8): every designed state, the check rules, the apply flow,
 // polling and the restart (docs/UI.md, "Update page"; ADR 0010 U3, U9, A11).
+import Toaster from '../components/Toaster.svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { adoptAdmin, clearAdmin } from '../lib/adminState.svelte';
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
@@ -73,6 +74,7 @@ async function flush(ms = 0): Promise<void> {
 
 async function open(state: UpdateState | (() => Reply), extra: Record<string, Handler> = {}): Promise<void> {
   serve({ [GET]: typeof state === 'function' ? state : () => ok(state), [CHECK]: () => ok(typeof state === 'function' ? upToDate() : state), ...extra });
+  render(Toaster);
   render(Update);
   await flush();
 }
