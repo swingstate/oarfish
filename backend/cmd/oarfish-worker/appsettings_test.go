@@ -88,7 +88,7 @@ func (r *settingsRig) lastRun() string {
 
 func TestSettingsChange(t *testing.T) {
 	r := newSettingsRig(t, "running", 8085)
-	want := appsettings.Settings{Port: 8085, Memory: 2, LogMB: 50, Env: []appsettings.Var{{Name: "TZ", Value: "Europe/Berlin"}, {Name: "API_KEY", Value: "abc"}}}
+	want := appsettings.Settings{Port: 8085, Memory: 2, LogMB: 50, Env: []appsettings.Var{{Name: "TZ", Value: "Europe/Berlin"}, {Name: "API_KEY", Value: "not-hex-value"}}}
 	if got := r.set(want); got != refusalNone {
 		t.Fatalf("%q %v", got, r.calls)
 	}
@@ -98,7 +98,7 @@ func TestSettingsChange(t *testing.T) {
 			t.Errorf("no %q in %s", part, r.lastRun())
 		}
 	}
-	if strings.Contains(r.lastRun(), "abc") || len(r.vars) != 1 || r.vars[0] != "TZ=Europe/Berlin\nAPI_KEY=abc\n" {
+	if strings.Contains(r.lastRun(), "not-hex-value") || len(r.vars) != 1 || r.vars[0] != "TZ=Europe/Berlin\nAPI_KEY=not-hex-value\n" {
 		t.Errorf("variables: %s %q", r.lastRun(), r.vars)
 	}
 	view, refusal := r.h.appSettingsView(context.Background(), r.id, roomy)
@@ -110,7 +110,7 @@ func TestSettingsChange(t *testing.T) {
 	r.vars = nil
 	want.Port, want.LogMB, want.Env = 8081, 5, []appsettings.Var{{Name: "API_KEY", Keep: true}}
 	r.h.answersHTTP = func(context.Context, int, string) bool { return true }
-	if got := r.set(want); got != refusalNone || len(r.vars) != 1 || r.vars[0] != "API_KEY=abc\n" {
+	if got := r.set(want); got != refusalNone || len(r.vars) != 1 || r.vars[0] != "API_KEY=not-hex-value\n" {
 		t.Errorf("kept: %q %q", got, r.vars)
 	}
 }
