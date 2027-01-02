@@ -165,7 +165,8 @@ describe('update page states', () => {
   it('state update available, stable and without notes', async () => {
     await open(scenario('available-stable'));
     expect(text('upd-channel')).toBe(t['updChannel.stable']);
-    expect(text('upd-notes-card')).toContain(t.updNotesEmpty);
+    await fireEvent.click(byTestId('upd-notes-open'));
+    expect(text('upd-notes-empty')).toBe(t.updNotesEmpty);
   });
 
   it('state update available but not verified: the code sentence, no apply button', async () => {
@@ -347,8 +348,22 @@ describe('update page states', () => {
 // ---- release notes are text only (A7) ---------------------------------------------
 
 describe('release notes', () => {
+  it('open from the available version in a dialog, without starting anything, and close again', async () => {
+    await open(available());
+    expect(screen.queryByTestId('upd-notes')).toBeNull();
+    const before = calls.length;
+    await fireEvent.click(byTestId('upd-notes-open'));
+    expect(byTestId('upd-notes').textContent).toBe(sampleNotes);
+    expect(screen.queryByTestId('upd-confirm')).toBeNull();
+    await fireEvent.click(byTestId('upd-notes-close'));
+    await flush();
+    expect(screen.queryByTestId('upd-notes')).toBeNull();
+    expect(calls.length).toBe(before);
+  });
+
   it('are one text node: markup in them stays literal text', async () => {
     await open(available());
+    await fireEvent.click(byTestId('upd-notes-open'));
     const notes = byTestId('upd-notes');
     expect(notes.textContent).toBe(sampleNotes);
     expect(notes.textContent).toContain('<script>alert(1)</script>');
