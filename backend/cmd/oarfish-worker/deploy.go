@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/swingstate/oarfish/backend/internal/applist"
+	"github.com/swingstate/oarfish/backend/internal/owncontainer"
 	"github.com/swingstate/oarfish/backend/internal/sticks"
 )
 
@@ -223,6 +224,8 @@ type deployChoice struct {
 	memory  int
 	vars    []string
 	varFile string
+	// given are the existing folders of the person.
+	given []owncontainer.Folder
 }
 
 func (c deployChoice) valid() bool {
@@ -321,6 +324,9 @@ func deployArgs(c deployChoice, folder, dnsBind string) []string {
 	}
 	for _, m := range t.folders {
 		args = append(args, "--volume", folder+"/"+m.sub+":"+m.inside)
+	}
+	for _, f := range c.given {
+		args = append(args, "--volume", givenVolume(f))
 	}
 	return append(append(args, t.image), t.args...)
 }

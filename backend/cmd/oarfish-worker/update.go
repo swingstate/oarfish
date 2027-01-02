@@ -194,6 +194,9 @@ func (h packageHost) updateApp(ctx context.Context, row containerRow, on deployH
 	if refusal := h.librechatUpdateRefusal(ctx, app); refusal != refusalNone {
 		return refusal
 	}
+	if refusal := h.keptFolders(ctx, app); refusal != refusalNone {
+		return refusal
+	}
 	r := updateRecord{Step: stepCopying, Port: row.Port, LogMB: defaultLogMB, Old: row.Image, New: t.image, Auto: auto}
 	// A record of an earlier update knows the person's log size.
 	if old, err := h.readRecord(app); err == nil && old != nil {

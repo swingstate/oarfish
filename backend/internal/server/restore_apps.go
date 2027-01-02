@@ -34,6 +34,8 @@ const (
 	restoreAppsOff    = "apps_off"
 	restoreOtherImage = "other_image"
 	restoreMonitorOff = "monitor_off"
+	// The app has its values, but not its folders of the person.
+	restoreNoFolders = "no_folders"
 )
 
 // newOperationID names one operation of a restore: a request makes several,
@@ -121,7 +123,7 @@ func validApps(apps backup.Apps) bool {
 	}
 	return !slices.ContainsFunc(apps.Apps, func(x backup.App) bool {
 		return x.Template == "" || len(x.Template) > 32 || x.Memory != 0 && !(appsettings.Settings{
-			Port: max(x.Port, appsettings.FirstPort), Memory: x.Memory, LogMB: x.LogMB, Env: x.Env}).Valid()
+			Port: max(x.Port, appsettings.FirstPort), Memory: x.Memory, LogMB: x.LogMB, Env: x.Env}).Valid() || !appsettings.ValidFolders(x.Folders)
 	}) && !slices.ContainsFunc(apps.Own, func(x owncontainer.Spec) bool { return !x.ValidStored() })
 }
 
@@ -210,6 +212,10 @@ func (a *backupAPI) restoreApps(ctx context.Context, w http.ResponseWriter, r *h
 	return out
 }
 
+// folderCodes say that a folder of the person cannot be used. They come before
+// anything of the app is changed.
+var folderCodes = []brokerclient.Code{brokerclient.CodeFolderMissing, brokerclient.CodeFolderLocked, "folder_not_readable", "folder_not_writable"}
+
 func (a *backupAPI) restoreApp(ctx context.Context, r *http.Request, s *auth.Session, grant string, here *appsHere, x backup.App, monitorOn bool) string {
 	row, ok := here.find(x.Template, "")
 	if !ok {
@@ -246,14 +252,34 @@ func (a *backupAPI) restoreApp(ctx context.Context, r *http.Request, s *auth.Ses
 		if port != row.Port && a.cfg.appFront != nil {
 			a.cfg.appFront.Release(port)
 		}
-		cid := newOperationID()
-		code := a.waiting(func() brokerclient.Code { return here.src.ContainerSettingsSet(ctx, row.ID, want, grant, cid) })
-		if code == brokerclient.CodeAccepted {
-			code = a.waitApp(cid)
+		set := func() brokerclient.Code {
+			cid := newOperationID()
+			code := a.waiting(func() brokerclient.Code { return here.src.ContainerSettingsSet(ctx, row.ID, want, grant, cid) })
+			if code == brokerclient.CodeAccepted {
+				code = a.waitApp(cid)
+			}
+			if code != brokerclient.CodeAlreadyInState {
+				a.recordApp(r, s.Username, cid, audit.ContainerSettingsChanged, code)
+			}
+			return code
+		}
+		// The folders are those of the hardware the file was made on. Where they
+		// cannot be used here, the rest is restored and they stay as they are.
+		left := false
+		if len(x.Folders) > 0 {
+			want.Folders = &x.Folders
+			if left = !here.own || !want.Valid(); left {
+				want.Folders = nil
+			}
+		}
+		code := set()
+		if want.Folders != nil && slices.Contains(folderCodes, code) {
+			want.Folders, left = nil, true
+			code = set()
 		}
 		result = appResult(code)
-		if result != restoreExists {
-			a.recordApp(r, s.Username, cid, audit.ContainerSettingsChanged, code)
+		if left && (result == restoreDone || result == restoreExists) {
+			return restoreNoFolders
 		}
 	}
 	switch {

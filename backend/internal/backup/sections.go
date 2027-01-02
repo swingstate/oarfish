@@ -48,6 +48,8 @@ type App struct {
 	Memory   int               `json:"memory,omitempty"`
 	LogMB    int               `json:"log_mb,omitempty"`
 	Env      []appsettings.Var `json:"env,omitempty"`
+	// Folders are existing folders of the hardware the file was made on.
+	Folders []owncontainer.Folder `json:"folders,omitempty"`
 	// Auto: a person allowed automatic updates.
 	Auto bool `json:"auto,omitempty"`
 }

@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/swingstate/oarfish/backend/internal/appsettings"
+	"github.com/swingstate/oarfish/backend/internal/owncontainer"
 )
 
 type settingsRig struct {
@@ -185,5 +186,100 @@ func TestSettingsRefusals(t *testing.T) {
 		if ran(r.calls, "rm --force") {
 			t.Errorf("%s: the app was removed", name)
 		}
+	}
+}
+
+// withDrive gives the rig a drive with a folder of films.
+func (r *settingsRig) withDrive(t *testing.T) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Join(r.h.root, "/mnt/daten/Filme"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	r.drive(t, "30 1 8:1 / /mnt/daten rw - ext4 /dev/sda1 rw\n")
+}
+
+func (r *settingsRig) drive(t *testing.T, table string) {
+	t.Helper()
+	p := filepath.Join(r.h.root, "/proc/self/mountinfo")
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(table), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func films(inside string, write bool) *[]owncontainer.Folder {
+	return &[]owncontainer.Folder{{Inside: inside, Drive: "daten", Path: "Filme", Write: write}}
+}
+
+// A folder of the person is read only unless asked for, stays with a change
+// that does not name it, and goes with an empty list.
+func TestSettingsFolders(t *testing.T) {
+	r := newSettingsRig(t, "running", 8081)
+	r.withDrive(t)
+	want := appsettings.Settings{Port: 8081, Memory: 1, LogMB: 10, Folders: films("/films", false)}
+	if got := r.set(want); got != refusalNone || !strings.Contains(r.lastRun(), "--volume /srv/oarfish-apps/uptime-kuma/data:/app/data --volume /mnt/daten/Filme:/films:ro ") {
+		t.Fatalf("%q %s", got, r.lastRun())
+	}
+	if got := r.set(want); got != refusalExists {
+		t.Errorf("the same again: %q", got)
+	}
+	want.Folders, want.Memory = nil, 2
+	if got := r.set(want); got != refusalNone || !strings.Contains(r.lastRun(), ":/films:ro ") {
+		t.Errorf("not named: %q %s", got, r.lastRun())
+	}
+	view, refusal := r.h.appSettingsView(context.Background(), r.id, roomy)
+	if refusal != refusalNone || !view.Valid() || !slices.Equal(view.Folders, *films("/films", false)) {
+		t.Errorf("view %+v %q", view, refusal)
+	}
+	want.Folders = films("/films", true)
+	if got := r.set(want); got != refusalNone || !strings.Contains(r.lastRun(), "/mnt/daten/Filme:/films ") {
+		t.Errorf("write: %q %s", got, r.lastRun())
+	}
+	want.Folders = &[]owncontainer.Folder{}
+	if got := r.set(want); got != refusalNone || strings.Contains(r.lastRun(), "/films") {
+		t.Errorf("taken out: %q %s", got, r.lastRun())
+	}
+}
+
+// What cannot work is refused while the old container still runs.
+func TestSettingsFolderRefusals(t *testing.T) {
+	for name, c := range map[string]struct {
+		folders *[]owncontainer.Folder
+		want    string
+	}{
+		"folder of the app":  {films("/app/data", false), refusalFolderLocked},
+		"above it":           {films("/app", false), refusalFolderLocked},
+		"below it":           {films("/app/data/films", false), refusalNone},
+		"beside it":          {films("/app/data2", false), refusalNone},
+		"no such folder":     {&[]owncontainer.Folder{{Inside: "/films", Drive: "daten", Path: "Weg"}}, refusalGivenGone},
+		"no such drive":      {&[]owncontainer.Folder{{Inside: "/films", Drive: "usb", Path: "Filme"}}, refusalGivenGone},
+		"data of the apps":   {&[]owncontainer.Folder{{Inside: "/films", Drive: "daten", Path: "oarfish-apps/x"}}, refusalEngineFailed},
+		"own folder":         {&[]owncontainer.Folder{{Inside: "/films"}}, refusalEngineFailed},
+		"out of the drive":   {&[]owncontainer.Folder{{Inside: "/films", Drive: "daten", Path: "../etc"}}, refusalEngineFailed},
+		"system of the host": {films("/proc/x", false), refusalEngineFailed},
+	} {
+		r := newSettingsRig(t, "running", 8081)
+		r.withDrive(t)
+		got := r.set(appsettings.Settings{Port: 8081, Memory: 1, LogMB: 10, Folders: c.folders})
+		if got != c.want || got != refusalNone && ran(r.calls, "rm --force") {
+			t.Errorf("%s: %q, want %q", name, got, c.want)
+		}
+	}
+}
+
+// An app whose drive is gone is not updated: neither version would start.
+func TestUpdateNeedsTheFolders(t *testing.T) {
+	r := newSettingsRig(t, "running", 8081)
+	r.withDrive(t)
+	if err := r.h.keepSettings("uptime-kuma", keptSettings{Memory: 1, LogMB: 5, Folders: *films("/films", false)}); err != nil {
+		t.Fatal(err)
+	}
+	r.drive(t, "")
+	on := roomy
+	on.freeBytes = 5 << 30
+	if got := r.h.updateContainer(context.Background(), r.id, on); got != refusalGivenGone || ran(r.calls, "stop ") || ran(r.calls, "pull") {
+		t.Errorf("%q %v", got, r.calls)
 	}
 }

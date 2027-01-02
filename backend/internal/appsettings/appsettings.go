@@ -10,11 +10,15 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/swingstate/oarfish/backend/internal/owncontainer"
 )
 
 const (
 	maxEnv   = 32
 	maxValue = 1024
+	// maxFolders counts the folders of a person, not those of the app list.
+	maxFolders = 4
 	// maxEncoded keeps a change inside one request of the broker (4 KiB).
 	maxEncoded = 3000
 
@@ -45,6 +49,23 @@ type Settings struct {
 	Env    []Var `json:"env,omitempty"`
 	// Host: the address of an app that was set up for one (SafeBucket).
 	Host string `json:"host,omitempty"`
+	// Folders are existing folders of the person the app gets beside its own.
+	// Without the member they stay as they are; an empty list takes them out.
+	Folders *[]owncontainer.Folder `json:"folders,omitempty"`
+}
+
+// ValidFolders checks folders: each an existing one below a drive, and each
+// place in the container once.
+func ValidFolders(folders []owncontainer.Folder) bool {
+	if len(folders) > maxFolders {
+		return false
+	}
+	for i, f := range folders {
+		if !f.ValidGiven() || slices.ContainsFunc(folders[:i], func(o owncontainer.Folder) bool { return o.Inside == f.Inside }) {
+			return false
+		}
+	}
+	return true
 }
 
 // reHost is a host name or an IPv4 address.
@@ -81,7 +102,7 @@ func ValidVars(env []Var) bool {
 // Valid: every value is one of its list or of the fixed form.
 func (s Settings) Valid() bool {
 	if s.Port < FirstPort || s.Port > LastPort || !slices.Contains(Memory, s.Memory) ||
-		!slices.Contains(LogMB, s.LogMB) || !ValidVars(s.Env) || !ValidHost(s.Host) {
+		!slices.Contains(LogMB, s.LogMB) || !ValidVars(s.Env) || !ValidHost(s.Host) || s.Folders != nil && !ValidFolders(*s.Folders) {
 		return false
 	}
 	b, err := json.Marshal(s)
@@ -112,6 +133,9 @@ type View struct {
 	Locked []string `json:"locked"`
 	// Host is the address the app is set up for, where it has one.
 	Host string `json:"host,omitempty"`
+	// Folders are the folders of the person; null from a root side that does
+	// not know them.
+	Folders []owncontainer.Folder `json:"folders"`
 }
 
 // ViewVar is one variable as shown; the value of a secret one stays empty.
@@ -124,7 +148,7 @@ type ViewVar struct {
 // Valid bounds what an answer of a worker may hold.
 func (v *View) Valid() bool {
 	if v == nil || v.Port < FirstPort || v.Port > LastPort || !slices.Contains(Memory, v.Memory) || !slices.Contains(LogMB, v.LogMB) ||
-		v.MemoryMB < 1 || v.MemoryMB > 1<<20 || v.HardwareMB < 0 || v.HardwareMB > 1<<30 || len(v.Env) > maxEnv || len(v.Locked) > maxEnv || !ValidHost(v.Host) {
+		v.MemoryMB < 1 || v.MemoryMB > 1<<20 || v.HardwareMB < 0 || v.HardwareMB > 1<<30 || len(v.Env) > maxEnv || len(v.Locked) > maxEnv || !ValidHost(v.Host) || !ValidFolders(v.Folders) {
 		return false
 	}
 	return !slices.ContainsFunc(v.Env, func(e ViewVar) bool {

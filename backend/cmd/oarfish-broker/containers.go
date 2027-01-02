@@ -120,13 +120,15 @@ const (
 	codeVersionRefused code = "version_refused"
 	codeAppStopped     code = "app_stopped"
 	codeVarLocked      code = "variable_locked"
+	codeFolderLocked   code = "folder_locked"
+	codeFolderMissing  code = "folder_missing"
 )
 
 // containersRefusals are the refusals a worker may give for these operations.
 var containersRefusals = []code{codeEngineMissing, codeEngineOutput, codeEngineFailed, codeContainerGone, codeHostChanged}
 
 // deployRefusals are the further refusals of a deploy.
-var deployRefusals = append(slices.Clone(ownRefusals), codeUpdateRolledBack, codeUpdateFailed, codeAccountRequired, codeNotEnoughSpace, codeHostPortInUse, codeNoMemoryLimit, codeAlreadyInState, codeImageDownload, codeAppFolder, codeHardwareSmall, codeAppSetup, codeDNSExists, codeStickMissing, codeAutoNotAllowed, codeVersionRefused, codeAppStopped, codeVarLocked)
+var deployRefusals = append(slices.Clone(ownRefusals), codeUpdateRolledBack, codeUpdateFailed, codeAccountRequired, codeNotEnoughSpace, codeHostPortInUse, codeNoMemoryLimit, codeAlreadyInState, codeImageDownload, codeAppFolder, codeHardwareSmall, codeAppSetup, codeDNSExists, codeStickMissing, codeAutoNotAllowed, codeVersionRefused, codeAppStopped, codeVarLocked, codeFolderLocked, codeFolderMissing)
 
 // The closed lists of a choice; the worker holds the same ones and the
 // templates themselves. The apps are those of the app list (ADR 0023).

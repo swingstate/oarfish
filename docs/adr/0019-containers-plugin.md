@@ -519,3 +519,15 @@ Owner request in chat on 2026-12-29. Every app has the restart policy `always`, 
 - **Unchanged.** The operation, its rights, the administration mode and the record in the audit log; environment, command and labels are still not read. No new operation, so the catalogue number stays.
 - **Older root side.** Without the field the page shows the place as not available.
 - **Not checked:** nothing was run on a device.
+
+## Amendment A32: existing folders for an app of the list (D-C208)
+
+- **Changes A30 and A31.** An app of the list can get up to four existing folders of a drive beside the ones the list sets, for example films for Jellyfin. The folders of the list stay as they are.
+- **Operation.** `containers.settings_set` takes one further member, `folders`: drive, path below it, place in the container, and whether the app may write. Without the member the folders stay; an empty list takes them out, and nothing on the drive is removed. `containers.settings` names them. No new operation, class or proof, so the catalogue number stays.
+- **Checks.** The form is the one of an own container (ADR 0023 D1a), checked by the service, the broker and the worker with one package (`internal/owncontainer`, standard library only, which the broker now links too): a folder below `/mnt/<drive>`, not the drive itself, nothing hidden, nothing in `oarfish-apps`, no system place in the container. Before the old container goes, the worker opens each folder step by step without following a link or leaving the drive, and asks as the engine's user whether it can be read and, if chosen, written. Read only is the default.
+- **Folders of the app.** A place in the container that is one the list sets, or lies above one, is refused (`folder_locked`), so the data of the app cannot be covered. A place below one is allowed.
+- **Right.** Besides `container.deploy` the service asks for `container.create`, the right that gives an own container existing folders.
+- **Kept.** The folders are part of the record of A30: an update, the way back and the recovery after a power cut start the app with them. They go to the main container only. An update or a step back is refused before anything is stopped while a folder is not reachable (`folder_missing`).
+- **Backup.** The file carries the folders (ADR 0022 A7).
+- **Older root side.** It does not name folders, and the page then shows them without fields.
+- **Not checked:** nothing was run on a device.

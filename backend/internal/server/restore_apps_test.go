@@ -4,11 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/swingstate/oarfish/backend/internal/appsettings"
+	"github.com/swingstate/oarfish/backend/internal/auth"
 	"github.com/swingstate/oarfish/backend/internal/backup"
 	"github.com/swingstate/oarfish/backend/internal/brokerclient"
 	"github.com/swingstate/oarfish/backend/internal/owncontainer"
@@ -23,6 +25,8 @@ type restoreApps struct {
 	fakeObjects
 	set  []appsettings.Settings
 	auto []bool
+	// refuse answers a change with folders.
+	refuse brokerclient.Code
 }
 
 func (f *restoreApps) Containers(context.Context, string, string) (brokerclient.ContainerList, brokerclient.Code) {
@@ -31,6 +35,9 @@ func (f *restoreApps) Containers(context.Context, string, string) (brokerclient.
 
 func (f *restoreApps) ContainerSettingsSet(_ context.Context, _ string, s appsettings.Settings, _, _ string) brokerclient.Code {
 	f.set = append(f.set, s)
+	if s.Folders != nil && f.refuse != "" {
+		return f.refuse
+	}
 	return brokerclient.CodeAccepted
 }
 
@@ -94,5 +101,37 @@ func TestRestoreAppsAndMonitoring(t *testing.T) {
 	if !strings.Contains(got, `{"name":"web","result":"done"}`) || len(own.created) != 1 ||
 		!strings.Contains(own.asked[len(own.asked)-1], `"memory_mb":256`) || !strings.Contains(own.asked[len(own.asked)-1], "sentinel-own-secret") {
 		t.Fatalf("own: %s %v", got, own.asked)
+	}
+}
+
+// The folders of an app come back with its values. Where they cannot be used
+// here, the values still come and the report says so.
+func TestRestoreAppFolders(t *testing.T) {
+	folders := []owncontainer.Folder{{Inside: "/media", Drive: "daten", Path: "Filme"}}
+	x := backup.App{Template: "vaultwarden", Port: 8090, Memory: 2, LogMB: 10, Folders: folders}
+	for name, c := range map[string]struct {
+		refuse brokerclient.Code
+		own    bool
+		want   string
+		sets   int
+	}{
+		"here":        {"", true, restoreDone, 1},
+		"no drive":    {brokerclient.CodeFolderMissing, true, restoreNoFolders, 2},
+		"no right":    {"", false, restoreNoFolders, 1},
+		"other fault": {brokerclient.CodeHostPortInUse, true, string(brokerclient.CodeHostPortInUse), 1},
+	} {
+		apps := &restoreApps{refuse: c.refuse}
+		apps.operation, apps.operationCode = brokerclient.Operation{Done: true, Result: brokerclient.CodeSuccess}, brokerclient.CodeSuccess
+		rows, _ := apps.Containers(context.Background(), "", "")
+		a := &backupAPI{cfg: config{objects: apps, operationPoll: time.Millisecond}}
+		r := httptest.NewRequest(http.MethodPost, "/", nil)
+		got := a.restoreApp(context.Background(), r, &auth.Session{}, "", &appsHere{src: apps, rows: rows.Rows, own: c.own}, x, true)
+		if got != c.want || len(apps.set) != c.sets {
+			t.Errorf("%s: %q %+v", name, got, apps.set)
+			continue
+		}
+		if first := apps.set[0].Folders; c.own != (first != nil) || apps.set[c.sets-1].Memory != 2 {
+			t.Errorf("%s: %+v", name, apps.set)
+		}
 	}
 }

@@ -110,6 +110,41 @@ test('changes folders and ports of an own container through a plan', async () =>
   });
 });
 
+const jellyfin = { name: 'oarfish-jellyfin', template: 'jellyfin', port: 8081, settable: true };
+const mounts = [{ kind: 'bind', path: '/config', source: '/mnt/daten/oarfish-apps/jellyfin/config', write: true }, { kind: 'bind', path: '/films', source: '/mnt/daten/Filme', write: false }];
+
+test('gives an app of the list an existing folder beside its own', async () => {
+  const sent = server(jellyfin, { settings: { settings: { ...settings, folders: [{ inside: '/films', drive: 'daten', path: 'Filme' }] } }, details: { details: { mounts } }, folders: { names: ['Musik'] } });
+  render(PluginContainers, { plugin, pollMs: 100000 });
+  await click('apps-row-settings');
+  await type('apps-set-port', '8085');
+  await click('apps-tab-folders');
+  // The folder of the app stays; the one of the person can change or go.
+  const rows = await screen.findAllByTestId('apps-table-row');
+  expect(rows).toHaveLength(2);
+  expect(rows[0]!.textContent).toContain('von der App vorgegeben');
+  expect(screen.getAllByTestId('apps-table-remove')).toHaveLength(1);
+  expect(screen.queryByTestId('apps-folder-new')).toBeNull();
+  const save = screen.getByTestId('apps-set-save') as HTMLButtonElement;
+  await type('apps-folder-inside', '/config');
+  expect(screen.getByRole('alert').textContent).toContain('Daten der App');
+  expect(save.disabled).toBe(true);
+  await type('apps-folder-inside', '/movies');
+  await click('apps-set-save');
+  // What was typed in the other tab is still there.
+  await vi.waitFor(() => expect(sent.at(-1)!.body).toMatchObject({ step: 'settings_set', port: 8085, folders: [{ inside: '/movies', drive: 'daten', path: 'Filme', write: false }] }));
+  expect(sent.filter((s) => s.body.step === 'settings')).toHaveLength(1);
+});
+
+test('an older system shows the folders of an app without changing them', async () => {
+  server(jellyfin, { settings: { settings }, details: { details: { mounts } } });
+  render(PluginContainers, { plugin });
+  await click('apps-row-settings');
+  await click('apps-tab-folders');
+  expect(await screen.findAllByTestId('apps-table-row')).toHaveLength(2);
+  expect(screen.queryByTestId('apps-folder-existing')).toBeNull();
+});
+
 test('a container of Docker shows where its folders are and cannot be changed', async () => {
   const sent = server({ name: 'grafana' }, { details: { details: { restart: 'always', ports: [{ port: 3000, proto: 'tcp', host: 3000 }], mounts: [{ kind: 'bind', path: '/etc/grafana', source: '/srv/grafana', write: false }, { kind: 'volume', path: '/var/lib/grafana', write: true }] } } }, 'docker');
   render(PluginContainers, { plugin });

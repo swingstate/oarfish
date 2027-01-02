@@ -291,6 +291,14 @@ func deviceOf(f *os.File) (uint64, error) {
 
 func givenPath(f owncontainer.Folder) string { return mountRoot + "/" + f.Drive + "/" + f.Path }
 
+// givenVolume is the value of "--volume" for an existing folder.
+func givenVolume(f owncontainer.Folder) string {
+	if f.Write {
+		return givenPath(f) + ":" + f.Inside
+	}
+	return givenPath(f) + ":" + f.Inside + ":ro"
+}
+
 // givenFolders checks the existing folders of a container: that they are where
 // the person chose them, and that the engine's user can use them. Nothing of
 // them is changed.
@@ -341,10 +349,8 @@ func ownArgs(s *owncontainer.Spec, folder, env, image string) []string {
 		switch {
 		case f.Drive == "":
 			args = append(args, "--volume", folder+"/"+f.Sub()+":"+f.Inside)
-		case f.Write:
-			args = append(args, "--volume", givenPath(f)+":"+f.Inside)
 		default:
-			args = append(args, "--volume", givenPath(f)+":"+f.Inside+":ro")
+			args = append(args, "--volume", givenVolume(f))
 		}
 	}
 	if env != "" {

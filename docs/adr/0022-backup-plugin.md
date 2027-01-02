@@ -161,3 +161,9 @@ Replaces the choice of a folder in A4 "Targets". Only the page changes.
 - **Restore.** As in A2 the service opens the file, so on a restore it sees the values of the variables, and hands them to the operation of the settings dialog. Each value goes through `containers.settings_set`, the plan and run of an own container, `containers.auto_set` or the settings of Monitoring, with their checks. Only apps and containers that are there are changed; the others are named, and the same file can be restored again after they are added. Nothing is set up, removed or downloaded by this. An own container is changed only where its image is the one of the file, and its folders stay as they are. The address of SafeBucket belongs to the hardware and is not saved. A recording that is on is not switched off by a restore.
 - **Notice.** The service cannot read the values, so it counts the changes of app settings that it saw succeed.
 - **Older releases** refuse a file with the section `apps` as one of a newer release.
+
+## Amendment A7: existing folders of an app (D-C208)
+
+- **Content.** An app in the section `apps` may name its existing folders (ADR 0019 A32): drive, path, place in the container and access. The files in them are not saved.
+- **Restore.** They go through `containers.settings_set` with its checks. Where a folder is not there or cannot be used, the other values of the app are restored, the folders stay as they are here, and the report says so. A drive is known by its name, so on other hardware a folder of the same name and path is used.
+- **Own containers** are restored as in A6: their folders stay as they are here.

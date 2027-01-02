@@ -174,6 +174,9 @@ func (h packageHost) previousStep(ctx context.Context, op, id string, on deployH
 // appBack changes an app to the version before. From the record on, a power
 // cut ends in that version too: recoverUpdates finishes it.
 func (h packageHost) appBack(ctx context.Context, app string, p *previous) string {
+	if refusal := h.keptFolders(ctx, app); refusal != refusalNone {
+		return refusal
+	}
 	r := *p.app
 	// Gone back on purpose: the version left is not installed by itself again.
 	h.refuseVersion(app, r.New)
