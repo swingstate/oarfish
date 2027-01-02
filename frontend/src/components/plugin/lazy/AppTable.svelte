@@ -15,12 +15,14 @@
     /** Below the line of an entry, over its full width. */
     below?: Snippet<[row: number]>;
     onremove?: (row: number) => void;
+    /** The first entries stay: they have no button. */
+    kept?: number;
     /** What an entry is called, for the button that removes it. */
     entry?: (row: number) => string;
     disabled?: boolean;
     label: string;
   }
-  let { columns, count, cell, below, onremove, entry, disabled = false, label }: Props = $props();
+  let { columns, count, cell, below, onremove, kept = 0, entry, disabled = false, label }: Props = $props();
   const tracks = $derived(columns.map((c) => c.width).join(' ') + (onremove ? ' 2.25rem' : ''));
 </script>
 
@@ -37,7 +39,7 @@
         {/each}
         {#if onremove}
           <div class="end" role="cell">
-            <button type="button" class="round" {disabled} title={t.appsRemove} aria-label={fmt('appsRemoveTitle', { name: entry?.(row) || String(row + 1) })} onclick={() => onremove(row)} data-testid="apps-table-remove"><Icon name="trash" /></button>
+            {#if row >= kept}<button type="button" class="round" {disabled} title={t.appsRemove} aria-label={fmt('appsRemoveTitle', { name: entry?.(row) || String(row + 1) })} onclick={() => onremove(row)} data-testid="apps-table-remove"><Icon name="trash" /></button>{/if}
           </div>
         {/if}
       </div>

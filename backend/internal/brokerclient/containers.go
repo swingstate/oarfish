@@ -33,6 +33,8 @@ const (
 	CodeVersionRefused Code = "version_refused"
 	CodeAppStopped     Code = "app_stopped"
 	CodeVarLocked      Code = "variable_locked"
+	CodeFolderLocked   Code = "folder_locked"
+	CodeFolderMissing  Code = "folder_missing"
 
 	containersDeadline = 60 * time.Second
 	// maxContainerAnswer holds a full list, and a log (containerview).
@@ -47,7 +49,7 @@ var ContainerEngines = []string{"podman", "docker"}
 // ContainerSteps is the closed list of steps on a container.
 var ContainerSteps = []string{"start", "stop", "restart"}
 
-var containerCodeSet = setOf(append([]Code{CodeEngineMissing, CodeEngineOutput, CodeEngineFailed, CodeContainerGone, CodeHostUseNotConfirmed, CodeHostChanged, CodeNoMemoryLimit, CodeImageDownload, CodeAppFolder, CodeHardwareSmall, CodeAppSetup, CodeDNSExists, CodeStickMissing, CodeAccountRequired, CodeUpdateRolledBack, CodeUpdateFailed, CodeAutoNotAllowed, CodeVersionRefused, CodeAppStopped, CodeVarLocked}, append(ImageCodes, PackageCodes...)...))
+var containerCodeSet = setOf(append([]Code{CodeEngineMissing, CodeEngineOutput, CodeEngineFailed, CodeContainerGone, CodeHostUseNotConfirmed, CodeHostChanged, CodeNoMemoryLimit, CodeImageDownload, CodeAppFolder, CodeHardwareSmall, CodeAppSetup, CodeDNSExists, CodeStickMissing, CodeAccountRequired, CodeUpdateRolledBack, CodeUpdateFailed, CodeAutoNotAllowed, CodeVersionRefused, CodeAppStopped, CodeVarLocked, CodeFolderLocked, CodeFolderMissing}, append(ImageCodes, PackageCodes...)...))
 
 // Container is one container of an engine. Name and image are untrusted text.
 type Container struct {

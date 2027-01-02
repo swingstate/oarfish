@@ -188,6 +188,11 @@ func (f Folder) Sub() string {
 	return sub
 }
 
+// ValidGiven reports whether it is an existing folder a container may get.
+func (f Folder) ValidGiven() bool {
+	return reDrive.MatchString(f.Drive) && ValidPath(f.Path) && ValidInside(f.Inside)
+}
+
 // Own are the folders that belong to the container.
 func (s *Spec) Own() []Folder {
 	return slices.DeleteFunc(slices.Clone(s.Folders), func(f Folder) bool { return f.Drive != "" })

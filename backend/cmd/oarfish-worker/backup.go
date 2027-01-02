@@ -131,7 +131,7 @@ func readAppSettings(dir string) (backup.Apps, error) {
 			return out, err
 		}
 		if s != nil {
-			a.Port, a.Memory, a.LogMB, a.Env = s.Port, s.Memory, s.LogMB, s.Env
+			a.Port, a.Memory, a.LogMB, a.Env, a.Folders = s.Port, s.Memory, s.LogMB, s.Env, s.Folders
 		}
 		if s != nil || a.Auto {
 			out.Apps = append(out.Apps, a)

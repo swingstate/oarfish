@@ -13,6 +13,7 @@ import (
 	"github.com/swingstate/oarfish/backend/internal/brokerclient"
 	"github.com/swingstate/oarfish/backend/internal/containerview"
 	"github.com/swingstate/oarfish/backend/internal/host"
+	"github.com/swingstate/oarfish/backend/internal/owncontainer"
 	"github.com/swingstate/oarfish/backend/internal/pluginhost"
 	"github.com/swingstate/oarfish/backend/internal/sticks"
 	"github.com/swingstate/oarfish/backend/internal/version"
@@ -241,6 +242,8 @@ func (a *pluginsAPI) containerStep(w http.ResponseWriter, r *http.Request, s *au
 		Memory int               `json:"memory"`
 		Env    []appsettings.Var `json:"env"`
 		Host   string            `json:"host"`
+		// Folders: settings_set only; without it they stay as they are.
+		Folders *[]owncontainer.Folder `json:"folders"`
 	}
 	if !decodePluginBody(w, r, &body, maxSettingsBody) {
 		return
@@ -263,9 +266,9 @@ func (a *pluginsAPI) containerStep(w http.ResponseWriter, r *http.Request, s *au
 		choice.Host = hostName(r.Host)
 	}
 	setting := body.Step == "settings_set"
-	settings := appsettings.Settings{Port: body.Port, Memory: body.Memory, LogMB: body.LogMB, Env: body.Env, Host: body.Host}
+	settings := appsettings.Settings{Port: body.Port, Memory: body.Memory, LogMB: body.LogMB, Env: body.Env, Host: body.Host, Folders: body.Folders}
 	if !setting {
-		valid = valid && body.Memory == 0 && body.Env == nil && body.Host == ""
+		valid = valid && body.Memory == 0 && body.Env == nil && body.Host == "" && body.Folders == nil
 	}
 	if !deploy {
 		valid = valid && body.Template == "" && (body.Port == 0 || setting) && body.Email == "" && body.Password == "" && body.User == "" && body.Stick == ""
@@ -336,7 +339,8 @@ func (a *pluginsAPI) containerStep(w http.ResponseWriter, r *http.Request, s *au
 		needed = "container.deploy"
 	}
 	grant, open := a.cfg.admin.Grant(s)
-	if !open || !slices.Contains(granted, needed) {
+	// An existing folder is given with the right that gives it to an own container.
+	if !open || !slices.Contains(granted, needed) || body.Folders != nil && !slices.Contains(granted, "container.create") {
 		code := brokerclient.CodeAdminRequired
 		if open {
 			code = brokerclient.CodeCapabilityNotGranted

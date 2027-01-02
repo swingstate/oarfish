@@ -1,5 +1,5 @@
 // The settings of an app that is set up (ADR 0019 A30): port, memory, the size
-// of its log and variables of the person. A change makes the container anew
+// of its log, variables and existing folders of the person. A change makes the container anew
 // from the image it runs; the folders stay. Where the app does not answer, the
 // old values come back. The record written before the old container goes lets
 // the next operation do the same after a power cut.
@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	"github.com/swingstate/oarfish/backend/internal/appsettings"
+	"github.com/swingstate/oarfish/backend/internal/owncontainer"
 )
 
 const (
@@ -25,6 +26,10 @@ const (
 	maxSettingsFile = 32 << 10
 
 	refusalVarLocked = "variable_locked"
+	// A folder of the person would cover one the app keeps its data in.
+	refusalFolderLocked = "folder_locked"
+	// A folder of the person is not where it was chosen.
+	refusalGivenGone = "folder_missing"
 )
 
 // keptSettings are the values of one app that are not in its container alone.
@@ -34,6 +39,8 @@ type keptSettings struct {
 	Memory int               `json:"memory"`
 	LogMB  int               `json:"log_mb"`
 	Env    []appsettings.Var `json:"env,omitempty"`
+	// Folders are existing folders below a drive.
+	Folders []owncontainer.Folder `json:"folders,omitempty"`
 }
 
 // settingsChange is what a change needs for its way back.
@@ -57,7 +64,7 @@ func settingsName(app string) string { return filepath.Join(appsDir, "settings",
 func changeName(app string) string   { return filepath.Join(appsDir, "changes", app+".json") }
 
 func (s keptSettings) valid() bool {
-	return (s.Port == 0 || s.Port >= firstPort && s.Port <= lastPort) && slices.Contains(appsettings.Memory, s.Memory) && slices.Contains(logSizesMB, s.LogMB) && appsettings.ValidVars(s.Env)
+	return (s.Port == 0 || s.Port >= firstPort && s.Port <= lastPort) && slices.Contains(appsettings.Memory, s.Memory) && slices.Contains(logSizesMB, s.LogMB) && appsettings.ValidVars(s.Env) && appsettings.ValidFolders(s.Folders)
 }
 
 // readSettings answers nil for an app without its own values.
@@ -172,7 +179,7 @@ func (h packageHost) withSettings(app string, c *deployChoice) (drop func(), ok 
 	if err != nil || s == nil {
 		return drop, err == nil
 	}
-	c.memory, c.LogMB = s.Memory, s.LogMB
+	c.memory, c.LogMB, c.given = s.Memory, s.LogMB, s.Folders
 	if len(s.Env) == 0 {
 		return drop, true
 	}
@@ -187,6 +194,36 @@ func (h packageHost) withSettings(app string, c *deployChoice) (drop func(), ok 
 		return func() {}, false
 	}
 	return drop, true
+}
+
+// givenOf checks the folders a person gave an app: none takes the place of a
+// folder of the app or lies above one, and each is there and can be used. It is
+// asked before the old container goes.
+func (h packageHost) givenOf(ctx context.Context, app string, folders []owncontainer.Folder) string {
+	for _, m := range containerTemplates[app].folders {
+		if slices.ContainsFunc(folders, func(f owncontainer.Folder) bool {
+			return strings.HasPrefix(strings.TrimSuffix(m.inside, "/")+"/", f.Inside+"/")
+		}) {
+			return refusalFolderLocked
+		}
+	}
+	refusal := h.givenFolders(ctx, &owncontainer.Spec{Folders: folders})
+	if refusal == refusalFolder {
+		return refusalGivenGone
+	}
+	return refusal
+}
+
+// keptFolders checks the folders an app has before a new version takes them.
+func (h packageHost) keptFolders(ctx context.Context, app string) string {
+	s, err := h.readSettings(app)
+	if err != nil {
+		return refusalEngineOutput
+	}
+	if s == nil {
+		return refusalNone
+	}
+	return h.givenOf(ctx, app, s.Folders)
 }
 
 // hostOf reads the address SafeBucket is set up for.
@@ -303,7 +340,8 @@ func (h packageHost) appSettingsView(ctx context.Context, id string, on deployHo
 		return nil, refusal
 	}
 	v := &appsettings.View{Port: row.Port, Memory: s.Memory, MemoryMB: containerTemplates[row.Template].memoryMB,
-		HardwareMB: int(on.memoryMB), LogMB: s.LogMB, Env: []appsettings.ViewVar{}, Locked: lockedEnv(row.Template)}
+		HardwareMB: int(on.memoryMB), LogMB: s.LogMB, Env: []appsettings.ViewVar{}, Locked: lockedEnv(row.Template),
+		Folders: append([]owncontainer.Folder{}, s.Folders...)}
 	if v.Locked == nil {
 		v.Locked = []string{}
 	}
@@ -338,7 +376,10 @@ func (h packageHost) setSettings(ctx context.Context, id string, want appsetting
 	if refusal != refusalNone {
 		return refusal
 	}
-	next := keptSettings{Port: want.Port, Memory: want.Memory, LogMB: want.LogMB}
+	next := keptSettings{Port: want.Port, Memory: want.Memory, LogMB: want.LogMB, Folders: old.Folders}
+	if want.Folders != nil {
+		next.Folders = *want.Folders
+	}
 	locked := lockedEnv(app)
 	for _, e := range want.Env {
 		if slices.Contains(locked, e.Name) {
@@ -371,7 +412,7 @@ func (h packageHost) setSettings(ctx context.Context, id string, want appsetting
 		return refusalEngineFailed
 	}
 	switch {
-	case newHost == oldHost && want.Port == row.Port && next.Memory == old.Memory && next.LogMB == old.LogMB && slices.Equal(next.Env, old.Env):
+	case newHost == oldHost && want.Port == row.Port && next.Memory == old.Memory && next.LogMB == old.LogMB && slices.Equal(next.Env, old.Env) && slices.Equal(next.Folders, old.Folders):
 		return refusalExists
 	case next.Memory > 1 && on.memoryMB < uint64(t.memoryMB*next.Memory):
 		return refusalSmall
@@ -379,6 +420,9 @@ func (h packageHost) setSettings(ctx context.Context, id string, want appsetting
 		return refusalPortInUse
 	case !on.memoryLimit:
 		return refusalNoMemoryLimit
+	}
+	if refusal := h.givenOf(ctx, app, next.Folders); refusal != refusalNone {
+		return refusal
 	}
 	c := settingsChange{Step: stepRunning, Image: row.Image, OldPort: row.Port, NewPort: want.Port, Old: old, Stopped: row.State != "running",
 		Folder: folder, OldHost: oldHost, NewHost: newHost}

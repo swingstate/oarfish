@@ -2,7 +2,7 @@
 // the list and for an own container: the fields a kind does not have stay empty.
 import type { OwnFolder, OwnPort, OwnSpec } from './ownContainer';
 import { foldersValid, maxArguments, maxVariables, portsValid } from './ownContainer';
-import type { AppSettingsChange, AppSettingsView } from './plugins.svelte';
+import type { AppSettingsChange, AppSettingsView, GivenFolder } from './plugins.svelte';
 
 export const hiddenValue = '••••••••';
 
@@ -33,7 +33,7 @@ export function draftOfApp(view: AppSettingsView): AppDraft {
     boot: true,
     env: view.env.map((v) => (v.secret ? { name: v.name, value: '', keep: true } : { name: v.name, value: v.value ?? '' })),
     args: [],
-    folders: [],
+    folders: (view.folders ?? []).map((f) => ({ inside: f.inside, existing: true, drive: f.drive, path: f.path, write: f.write === true })),
   };
 }
 
@@ -44,14 +44,18 @@ export function draftOfOwn(spec: OwnSpec): AppDraft {
 
 const filled = (env: VarRow[]): VarRow[] => env.filter((v) => v.name.trim() !== '' || v.value !== '');
 
-/** What the root side takes for an app of the list. */
+const given = (folders: OwnFolder[]): GivenFolder[] => folders.map((f) => ({ inside: f.inside, drive: f.drive, path: f.path, write: f.write }));
+
+/** What the root side takes for an app of the list. Folders that did not change are not named. */
 export function changeOfApp(d: AppDraft, view: AppSettingsView): AppSettingsChange {
+  const folders = given(d.folders);
   return {
     port: d.ports[0]!.host as number,
     memory: d.memory_mb / view.memory_mb,
     log_mb: d.log_mb,
     env: filled(d.env).map((v) => (v.keep ? { name: v.name.trim(), keep: true } : { name: v.name.trim(), value: v.value })),
     ...(d.host === null ? {} : { host: d.host.trim() }),
+    ...(JSON.stringify(folders) === JSON.stringify(given(draftOfApp(view).folders)) ? {} : { folders }),
   };
 }
 
@@ -64,7 +68,7 @@ export function specOfOwn(d: AppDraft, spec: OwnSpec): OwnSpec {
 export type EnvProblem = { kind: 'line' | 'twice' | 'locked' | 'long'; text: string };
 
 /** The first variable that will not be taken, and why. */
-export function envProblem(env: VarRow[], locked: string[] = []): EnvProblem | null {
+export function envProblem(env: VarRow[], locked: string[] = [], beside = 0): EnvProblem | null {
   const seen = new Set<string>();
   const rows = filled(env);
   for (const v of rows) {
@@ -76,7 +80,7 @@ export function envProblem(env: VarRow[], locked: string[] = []): EnvProblem | n
     seen.add(name);
   }
   // The bound of one change; the root side checks it too.
-  if (rows.length > maxVariables || new TextEncoder().encode(JSON.stringify(rows)).length > 2900) return { kind: 'long', text: '' };
+  if (rows.length > maxVariables || new TextEncoder().encode(JSON.stringify(rows)).length + beside > 2900) return { kind: 'long', text: '' };
   return null;
 }
 
@@ -95,15 +99,21 @@ export function pastedVars(text: string): VarRow[] | null {
 
 const own = (kind: 'list' | 'own', yes: boolean, no: boolean): boolean => (kind === 'own' ? yes : no);
 
-/** Which parts of the draft will not be taken. */
-export function draftProblems(d: AppDraft, kind: 'list' | 'own', locked: string[] = []): { ports: boolean; host: boolean; folders: boolean; args: boolean; env: EnvProblem | null } {
+/** The places of the folders that the app list sets: a volume the image asks for may be replaced. */
+export const fixedPaths = (mounts: { kind: string; path: string }[]): string[] => mounts.filter((m) => m.kind === 'bind').map((m) => m.path);
+
+/** Whether a place in the container is one the app keeps its data in, or lies above one. */
+export const coversFixed = (inside: string, fixed: string[]): boolean => inside !== '' && fixed.some((p) => `${p}/`.startsWith(`${inside}/`));
+
+/** Which parts of the draft will not be taken. fixed: the folders the app list sets. */
+export function draftProblems(d: AppDraft, kind: 'list' | 'own', locked: string[] = [], fixed: string[] = []): { ports: boolean; host: boolean; folders: boolean; args: boolean; env: EnvProblem | null } {
   const p = d.ports[0]?.host ?? null;
   return {
     ports: !own(kind, portsValid(d.ports), p !== null && Number.isInteger(p) && p >= 8080 && p <= 8099),
     // The same form the root side takes: a name or an IPv4 address.
     host: d.host !== null && !/^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$/.test(d.host.trim()),
-    folders: !foldersValid(d.folders),
+    folders: !foldersValid(d.folders) || d.folders.some((f) => coversFixed(f.inside, fixed)),
     args: d.args.length > maxArguments || d.args.some((a) => a === ''),
-    env: envProblem(d.env, locked),
+    env: envProblem(d.env, locked, own(kind, false, d.folders.length > 0) ? new TextEncoder().encode(JSON.stringify(given(d.folders))).length : 0),
   };
 }

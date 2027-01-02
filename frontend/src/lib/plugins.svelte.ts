@@ -703,6 +703,16 @@ export interface AppSettingsChange {
   env: SettingVar[];
   /** The address of an app that is set up for one. */
   host?: string;
+  /** Existing folders of the person; without them they stay as they are. */
+  folders?: GivenFolder[];
+}
+
+/** An existing folder of a drive that an app gets beside its own. */
+export interface GivenFolder {
+  inside: string;
+  drive: string;
+  path: string;
+  write?: boolean;
 }
 
 /** The settings of an app as they are now. The value of a secret is not sent. */
@@ -716,6 +726,8 @@ export interface AppSettingsView {
   /** Names Oarfish sets itself. */
   locked: string[];
   host?: string;
+  /** Null or absent: the system does not know folders of the person yet. */
+  folders?: GivenFolder[] | null;
 }
 
 /** Reads the settings of an app; it needs the administration mode. */

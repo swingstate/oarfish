@@ -5,7 +5,7 @@
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte';
   import { withAdmin } from '../../../lib/admin.svelte';
-  import { changeOfApp, draftOfApp, draftOfOwn, draftProblems, specOfOwn, type AppDraft } from '../../../lib/appSettings';
+  import { changeOfApp, draftOfApp, draftOfOwn, draftProblems, fixedPaths, specOfOwn, type AppDraft } from '../../../lib/appSettings';
   import { appName, appTemplate, knownTemplate } from '../../../lib/appTemplates';
   import { testedText } from '../../../lib/appTested';
   import { formatBytes } from '../../../lib/format';
@@ -53,6 +53,8 @@
     before: () => Promise<void>;
     /** Its settings may be changed by this person. */
     editable: boolean;
+    /** This person may give it existing folders of the hardware. */
+    gives: boolean;
     /** A work runs: nothing can be saved until it has ended. */
     working: boolean;
     /** Which apps were tested on this hardware. */
@@ -78,7 +80,7 @@
     /** Set when automatic updates can be switched on or off. */
     onauto?: (on: boolean) => void;
   }
-  let { id, plugin, engine, row, start = 'overview', before, editable, working, verified, address, errorText, onsave, onplan, onstep, onremove, onprevious, onclose, checked, searching = false, searched = null, onsearch, onupdate, onauto }: Props = $props();
+  let { id, plugin, engine, row, start = 'overview', before, editable, gives, working, verified, address, errorText, onsave, onplan, onstep, onremove, onprevious, onclose, checked, searching = false, searched = null, onsearch, onupdate, onauto }: Props = $props();
 
   const kind = untrack(() => (!editable ? null : row.own ? 'own' : row.settable ? 'list' : null));
   const name = $derived(appName(row));
@@ -154,18 +156,21 @@
   }
 
   // What the tab shows comes from the settings where they can change, else from the engine.
-  const fromDraft = $derived(!!kind && (tab === 'settings' || tab === 'variables' || (tab === 'folders' && kind === 'own')));
-  const missing = $derived(tab === 'overview' ? false : fromDraft ? !draft : tab === 'log' ? !details || !log : !details);
+  // The folders of an app of the list come from both.
+  const fromDraft = $derived(!!kind && (tab === 'settings' || tab === 'variables' || (tab === 'folders' && (kind === 'own' || gives))));
+  const fromEngine = $derived(tab === 'log' || (tab === 'folders' && kind !== 'own') || (tab === 'settings' && !kind));
+  const missing = $derived((fromDraft && !draft) || (fromEngine && !details) || (tab === 'log' && !log));
+  // An app of the list: what the list sets. An older system does not know folders of the person.
+  const fixed = $derived((details?.mounts ?? []).filter((m) => !view?.folders?.some((f) => f.inside === m.path)));
 
   async function fill(again = false): Promise<void> {
     if (reading || (!missing && !again)) return;
     reading = true;
     error = null;
-    if (fromDraft) await readSettings();
-    else {
-      if (!details || again) await readDetails();
-      if (tab === 'log' && !error && details) await readLog(lines);
-    }
+    // What was read stays, and with it what was typed.
+    if (fromDraft && !draft) await readSettings();
+    if (!error && (!fromDraft || draft) && fromEngine && (!details || again)) await readDetails();
+    if (!error && tab === 'log' && details) await readLog(lines);
     reading = false;
   }
 
@@ -196,7 +201,7 @@
     document.getElementById(`${id}-tab-${tabs[to]!.id}`)?.focus();
   }
 
-  const wrong = $derived(draft && kind ? draftProblems(draft, kind, view?.locked) : null);
+  const wrong = $derived(draft && kind ? draftProblems(draft, kind, view?.locked, fixedPaths(fixed)) : null);
   const changed = $derived(draft !== null && JSON.stringify(draft) !== first);
   const savable = $derived(changed && !!wrong && !wrong.ports && !wrong.host && !wrong.folders && !wrong.args && !wrong.env);
   // A tab with a mistake is marked: the button to save is the same on all of them.
@@ -272,6 +277,8 @@
     {:else if tab === 'folders'}
       {#if kind === 'own' && draft}
         <AppFolders bind:draft place={own?.place} disabled={saving} errorText={(code) => errorText(code, true)} />
+      {:else if draft && gives && view?.folders}
+        <AppFolders bind:draft mounts={fixed} listed disabled={saving} errorText={(code) => errorText(code, true)} />
       {:else}
         <AppFolders mounts={details?.mounts} listed={!!template} disabled={false} errorText={(code) => errorText(code, false)} />
       {/if}

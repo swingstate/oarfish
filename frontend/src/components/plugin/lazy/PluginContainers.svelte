@@ -742,6 +742,7 @@
     {row}
     start={open.tab}
     before={() => reading}
+    gives={!!list?.create}
     editable={!!list?.control && !!(row.own ? list.create : list.deploy)}
     working={busy || phase !== null}
     errorText={(code, own) => (own ? ownError(code) : errorText(code, open.engine))}

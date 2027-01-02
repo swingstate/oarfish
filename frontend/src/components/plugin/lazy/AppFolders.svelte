@@ -1,6 +1,6 @@
 <script lang="ts">
   import { placeText } from '../../../lib/appTemplates';
-  import type { AppDraft } from '../../../lib/appSettings';
+  import { coversFixed, fixedPaths, type AppDraft } from '../../../lib/appSettings';
   import { driveText } from '../../../lib/driveNames.svelte';
   import { t } from '../../../lib/i18n';
   import { insideValid, maxFolders } from '../../../lib/ownContainer';
@@ -10,14 +10,15 @@
   import FolderPick from './FolderPick.svelte';
 
   // The tab "Ordner" of the window of an app: each folder with the place it has
-  // on the hardware, in the container, and what the container may do there. Only
-  // an own container has folders that can change; the others show the same table.
+  // on the hardware, in the container, and what the container may do there. An
+  // app of the list keeps the folders the list sets and can get existing ones
+  // beside them. What cannot be changed here shows the same table to look at.
   interface Props {
-    /** Set for an own container. */
+    /** Set where folders can change. */
     draft?: AppDraft;
     /** The place of the folders Oarfish makes for it. */
     place?: string;
-    /** What the engine says, for every other container. */
+    /** What the engine says: every folder, or beside a draft those that stay. */
     mounts?: NonNullable<ContainerDetails['mounts']>;
     /** An app of the list: its folders are set by the list. */
     listed?: boolean;
@@ -26,6 +27,7 @@
   }
   let { draft = $bindable(), place = '', mounts = [], listed = false, disabled, errorText }: Props = $props();
 
+  const fixed = $derived(fixedPaths(mounts));
   // The folder whose place is being chosen.
   let picking = $state<number | null>(null);
   const columns = [
@@ -57,17 +59,29 @@
   }
 </script>
 
+{#snippet mounted(m: NonNullable<ContainerDetails['mounts']>[number], column: number)}
+  {#if column === 0}
+    {#if m.source}
+      {@const p = parts(m.source)}
+      <span class="where">{@render where(draft ? [p.drive, t.appsFolderByApp].filter(Boolean).join(' · ') : p.drive, p.path)}</span>
+    {:else}<span class="help">{m.kind === 'tmpfs' ? t.appsFolderMemory : m.kind === 'volume' ? t.appsFolderVolume : t.unavailableValue}</span>{/if}
+  {:else if column === 1}<span class="path">{m.path}</span>
+  {:else}{m.write ? t.appsAccessWrite : t.appsAccessRead}{/if}
+{/snippet}
+
 {#snippet where(title: string | null, path: string)}
   {#if path}<span class="path">{path}</span>{/if}
   {#if title}<span class="help">{title}</span>{/if}
 {/snippet}
 
 {#if draft}
-  {#if draft.folders.length}
-    <AppTable label={t.ownFolders} {columns} count={draft.folders.length} {disabled} entry={(i) => draft!.folders[i]?.inside ?? ''} onremove={remove}>
-      {#snippet cell(i, column)}
-        {@const f = draft!.folders[i]!}
-        {#if column === 0}
+  {#if mounts.length + draft.folders.length}
+    <AppTable label={t.ownFolders} {columns} count={mounts.length + draft.folders.length} kept={mounts.length} {disabled} entry={(i) => draft!.folders[i - mounts.length]?.inside ?? ''} onremove={(i) => remove(i - mounts.length)}>
+      {#snippet cell(row, column)}
+        {@const i = row - mounts.length}
+        {@const f = draft!.folders[i]}
+        {#if !f}{@render mounted(mounts[row]!, column)}
+        {:else if column === 0}
           <span class="host">
             <span class="where">
               {#if !f.existing}{@render where(placeText(place), '')}<span class="strong">{t.appsFolderOwn}</span>
@@ -79,7 +93,7 @@
             {/if}
           </span>
         {:else if column === 1}
-          <input type="text" class="mono" bind:value={f.inside} {disabled} placeholder="/data" autocapitalize="off" spellcheck="false" aria-label={t.appsColInside} aria-invalid={f.inside === '' || insideValid(f.inside) ? undefined : 'true'} data-testid="apps-folder-inside" />
+          <input type="text" class="mono" bind:value={f.inside} {disabled} placeholder="/data" autocapitalize="off" spellcheck="false" aria-label={t.appsColInside} aria-invalid={f.inside === '' || (insideValid(f.inside) && !coversFixed(f.inside, fixed)) ? undefined : 'true'} data-testid="apps-folder-inside" />
         {:else if f.existing}
           <select value={f.write ? 'write' : 'read'} {disabled} aria-label={t.appsColAccess} onchange={(e) => (f.write = e.currentTarget.value === 'write')} data-testid="apps-folder-access">
             <option value="read">{t.appsAccessRead}</option>
@@ -87,21 +101,25 @@
           </select>
         {:else}{t.appsAccessWrite}{/if}
       {/snippet}
-      {#snippet below(i)}
-        {@const f = draft!.folders[i]!}
-        {#if f.existing && f.write}<p class="warn">{t.ownFolderWriteWarn}</p>{/if}
-        {#if picking === i}
-          <div class="pick" {@attach show}>
-            <FolderPick
-              drive={f.drive}
-              path={f.path}
-              {errorText}
-              onpick={(d, p) => {
-                f.drive = d;
-                f.path = p;
-              }}
-            />
-          </div>
+      {#snippet below(row)}
+        {@const i = row - mounts.length}
+        {@const f = draft!.folders[i]}
+        {#if f}
+          {#if coversFixed(f.inside, fixed)}<p class="wrong" role="alert">{t.appsFolderTaken}</p>{/if}
+          {#if f.existing && f.write}<p class="warn">{listed ? t.appsFolderWriteWarn : t.ownFolderWriteWarn}</p>{/if}
+          {#if picking === i}
+            <div class="pick" {@attach show}>
+              <FolderPick
+                drive={f.drive}
+                path={f.path}
+                {errorText}
+                onpick={(d, p) => {
+                  f.drive = d;
+                  f.path = p;
+                }}
+              />
+            </div>
+          {/if}
         {/if}
       {/snippet}
     </AppTable>
@@ -111,20 +129,13 @@
   {#if draft.folders.length < maxFolders}
     <div class="adds">
       <button type="button" {disabled} onclick={() => add(true)} data-testid="apps-folder-existing">{t.ownFolderExisting}</button>
-      <button type="button" {disabled} onclick={() => add(false)} data-testid="apps-folder-new">{t.ownFolderNew}</button>
+      {#if !listed}<button type="button" {disabled} onclick={() => add(false)} data-testid="apps-folder-new">{t.ownFolderNew}</button>{/if}
     </div>
   {/if}
 {:else if mounts.length}
   <AppTable label={t.ownFolders} {columns} count={mounts.length}>
     {#snippet cell(i, column)}
-      {@const m = mounts[i]!}
-      {#if column === 0}
-        {#if m.source}
-          {@const p = parts(m.source)}
-          <span class="where">{@render where(p.drive, p.path)}</span>
-        {:else}<span class="help">{m.kind === 'tmpfs' ? t.appsFolderMemory : m.kind === 'volume' ? t.appsFolderVolume : t.unavailableValue}</span>{/if}
-      {:else if column === 1}<span class="path">{m.path}</span>
-      {:else}{m.write ? t.appsAccessWrite : t.appsAccessRead}{/if}
+      {@render mounted(mounts[i]!, column)}
     {/snippet}
   </AppTable>
   {#if listed}<p class="help note">{t.appsFoldersFixed}</p>{/if}
@@ -172,6 +183,12 @@
     padding-bottom: var(--space-2);
     font-size: var(--text-sm);
     color: var(--color-warning-fg);
+  }
+
+  .wrong {
+    padding-bottom: var(--space-2);
+    font-size: var(--text-sm);
+    color: var(--color-critical-fg);
   }
 
   .pick {
